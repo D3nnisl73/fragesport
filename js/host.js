@@ -2,16 +2,63 @@ import {
   db, ref, onValue, set, update, get, remove, serverTimestamp, runTransaction,
   serverNow, $, esc, joinUrl, qrSvg, calcPoints, SHAPES,
   auth, signInWithEmailAndPassword, signOut, sendPasswordResetEmail
-} from "./common.js?v=2";
+} from "./common.js?v=3";
 
 let uid, code, quiz = null, state = null, players = {}, answers = {};
 let unsubs = [], ansUnsub = null, tick = null, autoTimer = null, busy = false, wakeLock = null;
 
 const LS = "quiz.host";
 const save = () => localStorage.setItem(LS, JSON.stringify({ code, quiz }));
+const isTL = () => quiz?.mode === "timeline";
+const total = () => isTL() ? quiz.cards.length : quiz.questions.length;
+const itemAt = i => isTL() ? quiz.cards[quiz.order[i]] : quiz.questions[i];
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function lobbyState() {
+  const st = { phase: "lobby", total: total(), title: quiz.title };
+  if (isTL()) { st.mode = "timeline"; st.target = quiz.target; }
+  return st;
+}
 
 // ---------- Frågor ----------
+function normMedia(m, label, defWhen) {
+  if (!m) return null;
+  const media = { ...m };
+  if (!["youtube", "audio", "video", "image"].includes(media.type)) throw new Error(`${label}: okänd mediatyp "${media.type}".`);
+  if (media.type === "youtube" && media.id) media.id = ytId(media.id);
+  if (media.type === "image") media.when = "during";
+  media.when = media.when === "during" || media.when === "before" ? media.when : defWhen;
+  return media;
+}
+const clamp = (v, a, b, d) => Math.min(Math.max(+v || d, a), b);
+
+// Tidslinje (Hitster / Sounder / När då då): kort med årtal som placeras i ordning
+function normalizeTimeline(data) {
+  const list = data.cards;
+  if (!Array.isArray(list) || list.length < 3) throw new Error("En tidslinje behöver minst 3 kort (lista \"cards\").");
+  const cards = list.map((c, i) => {
+    const year = parseInt(c.year, 10);
+    const label = `Kort ${i + 1}`;
+    if (!Number.isFinite(year)) throw new Error(`${label} saknar årtal (year).`);
+    if (!c.title) throw new Error(`${label} saknar titel (title).`);
+    const media = normMedia(c.media, label, "during");
+    let options = Array.isArray(c.options) && c.options.length >= 2 ? c.options.slice(0, 4).map(String) : null;
+    let correct = c.correct;
+    if (options) {
+      if (typeof correct === "string") correct = options.indexOf(correct);
+      if (!Number.isInteger(correct) || correct < 0 || correct >= options.length) throw new Error(`${label} har inget giltigt rätt svar för bonusfrågan.`);
+    } else correct = null;
+    const kind = c.kind || (media ? "sound" : "event");
+    const clue = c.clue || (media ? (kind === "song" ? "🎵 Lyssna – när kom låten?" : "🔊 Lyssna – när hörde vi det här?") : String(c.title));
+    return { year, title: String(c.title), sub: c.sub ? String(c.sub) : "", clue, kind, media, image: c.image || null, options, correct };
+  });
+  return {
+    title: data.title || "Tidslinje", mode: "timeline", cards,
+    target: clamp(data.target, 3, 30, 10), time: clamp(data.time, 10, 240, 30)
+  };
+}
+
 function normalize(data) {
+  if (data && !Array.isArray(data) && (data.mode === "timeline" || Array.isArray(data.cards))) return normalizeTimeline(data);
   const list = Array.isArray(data) ? data : data.questions;
   if (!Array.isArray(list) || !list.length) throw new Error("Hittar inga frågor (förväntar en lista \"questions\").");
   const questions = list.map((q, i) => {
@@ -22,13 +69,7 @@ function normalize(data) {
     if (!Array.isArray(options) || options.length < 2 || options.length > 4) throw new Error(`Fråga ${i + 1} ska ha 2–4 svarsalternativ.`);
     if (typeof correct === "string") correct = options.indexOf(correct);
     if (!Number.isInteger(correct) || correct < 0 || correct >= options.length) throw new Error(`Fråga ${i + 1} har inget giltigt rätt svar (correct = index 0–${options.length - 1}).`);
-    const media = q.media ? { ...q.media } : null;
-    if (media) {
-      if (!["youtube", "audio", "video", "image"].includes(media.type)) throw new Error(`Fråga ${i + 1}: okänd mediatyp "${media.type}".`);
-      if (media.type === "youtube" && media.id) media.id = ytId(media.id);
-      if (media.type === "image") media.when = "during";
-      media.when = media.when === "during" ? "during" : (media.when || "before");
-    }
+    const media = normMedia(q.media, `Fråga ${i + 1}`, "before");
     return {
       text: String(text), options: options.map(String), correct,
       time: Math.min(Math.max(+q.time || 20, 5), 240),
@@ -45,7 +86,9 @@ function ytId(s) {
 function setQuiz(data) {
   try {
     quiz = normalize(data);
-    $("#loadInfo").innerHTML = `✅ <b>${esc(quiz.title)}</b> · ${quiz.questions.length} frågor`;
+    $("#loadInfo").innerHTML = isTL()
+      ? `✅ <b>${esc(quiz.title)}</b> · Tidslinje · ${quiz.cards.length} kort · först till ${quiz.target}`
+      : `✅ <b>${esc(quiz.title)}</b> · ${quiz.questions.length} frågor`;
     $("#createBtn").disabled = false;
   } catch (e) {
     quiz = null; $("#createBtn").disabled = true;
@@ -59,6 +102,10 @@ $("#file").onchange = async e => {
 $("#pasteBtn").onclick = () => {
   try { setQuiz(JSON.parse($("#paste").value)); } catch (err) { $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ Ogiltig JSON: ${esc(err.message)}</span>`; }
 };
+document.querySelectorAll("[data-deck]").forEach(b => b.onclick = async () => {
+  try { setQuiz(await (await fetch(b.dataset.deck + "?t=" + Date.now())).json()); }
+  catch (err) { $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ Kunde inte hämta kortleken: ${esc(err.message)}</span>`; }
+});
 $("#exampleBtn").onclick = async () => setQuiz(await (await fetch("exempel-fragor.json")).json());
 
 // ---------- Rum ----------
@@ -73,7 +120,8 @@ $("#createBtn").onclick = async () => {
     const r = await runTransaction(ref(db, `rooms/${c}/meta`), cur => cur ? undefined : { hostUid: uid, createdAt: Date.now(), title: quiz.title });
     if (r.committed) {
       code = c;
-      await set(ref(db, `rooms/${code}/state`), { phase: "lobby", total: quiz.questions.length, title: quiz.title });
+      if (isTL()) quiz.order = shuffle(quiz.cards.map((_, k) => k));
+      await set(ref(db, `rooms/${code}/state`), lobbyState());
       save(); return openGame();
     }
   }
@@ -142,17 +190,23 @@ function renderControls() {
   const c = $("#controls"); c.innerHTML = "";
   clearInterval(tick);
   if (ansUnsub) { ansUnsub(); ansUnsub = null; }
-  const ph = state.phase, i = state.qIndex ?? -1, q = quiz?.questions[i];
-  const last = i >= (quiz?.questions.length ?? 0) - 1;
+  const ph = state.phase, i = state.qIndex ?? -1, q = quiz && i >= 0 ? itemAt(i) : null;
+  const last = !quiz || i >= total() - 1 || (isTL() && !!state.winner);
   $("#lobbyBox").classList.toggle("hidden", ph !== "lobby");
   $("#qPreview").classList.toggle("hidden", !q || ph === "lobby" || ph === "final");
   if (q) {
-    $("#pvText").textContent = `${i + 1}. ${q.text}`;
-    $("#pvAnswer").textContent = `Rätt svar: ${SHAPES[q.correct]} ${q.options[q.correct]}`;
+    if (isTL()) {
+      $("#pvText").textContent = `${i + 1}. ${q.title}${q.sub ? " – " + q.sub : ""}`;
+      $("#pvAnswer").textContent = `Årtal: ${q.year}${q.options ? ` · Bonus: ${q.options[q.correct]}` : ""}`;
+    } else {
+      $("#pvText").textContent = `${i + 1}. ${q.text}`;
+      $("#pvAnswer").textContent = `Rätt svar: ${SHAPES[q.correct]} ${q.options[q.correct]}`;
+    }
   }
   const titles = { lobby: "Väntar på spelare", media: "Klippet visas", question: "Svarstid pågår", reveal: "Rätt svar visas", leaderboard: "Topplista", final: "Spelet är slut" };
   $("#phaseTitle").textContent = titles[ph] || ph;
-  $("#phaseInfo").textContent = q ? `Fråga ${i + 1}/${quiz.questions.length}` : "";
+  const unit = isTL() ? "Kort" : "Fråga";
+  $("#phaseInfo").textContent = q ? `${unit} ${i + 1}/${total()}` : "";
   if (!quiz) { c.innerHTML = `<p class="result-bad">Frågorna finns inte på den här enheten. Avsluta spelet och skapa ett nytt.</p>`; return; }
 
   if (ph === "lobby") c.append(btn("Starta spelet ▶", () => goQuestion(0)));
@@ -166,13 +220,13 @@ function renderControls() {
     if (q.media && q.media.type !== "image") c.append(btn("Spela klippet igen ↺", replay, "ghost"));
     tick = setInterval(() => {
       const left = state.startAt + state.duration * 1000 - serverNow();
-      $("#phaseInfo").textContent = `Fråga ${i + 1}/${quiz.questions.length} · ${Math.max(0, Math.ceil(left / 1000))} s`;
+      $("#phaseInfo").textContent = `${unit} ${i + 1}/${total()} · ${Math.max(0, Math.ceil(left / 1000))} s`;
       if (left <= 0) reveal();
     }, 250);
   }
   if (ph === "reveal") c.append(btn("Visa topplista ▶", () => update(ref(db, `rooms/${code}/state`), { phase: "leaderboard" })));
-  if (ph === "reveal" || ph === "leaderboard") c.append(btn(last ? "Visa slutresultat 🏆" : "Nästa fråga ▶", () => last ? finish() : goQuestion(i + 1), ph === "reveal" ? "ghost" : ""));
-  if (ph === "final") c.append(btn("Spela igen med samma frågor", restart, "ghost"));
+  if (ph === "reveal" || ph === "leaderboard") c.append(btn(last ? "Visa slutresultat 🏆" : (isTL() ? "Nästa kort ▶" : "Nästa fråga ▶"), () => last ? finish() : goQuestion(i + 1), ph === "reveal" ? "ghost" : ""));
+  if (ph === "final") c.append(btn(isTL() ? "Spela igen med samma kort" : "Spela igen med samma frågor", restart, "ghost"));
   renderPlayers();
 }
 
@@ -181,6 +235,7 @@ function publicQuestion(q) {
 }
 async function goQuestion(i) {
   clearTimeout(autoTimer);
+  if (isTL()) return goCard(i);
   const q = quiz.questions[i];
   const base = { qIndex: i, qKey: "q" + i, total: quiz.questions.length, question: publicQuestion(q), replay: 0, correct: null, counts: null, startAt: null, duration: q.time };
   if (q.media && q.media.when === "before") {
@@ -190,6 +245,68 @@ async function goQuestion(i) {
   } else {
     await set(ref(db, `rooms/${code}/state`), { ...base, phase: "question", startAt: serverTimestamp() });
   }
+}
+// Tidslinje: dela ut startkort till nya spelare och visa nästa kort
+async function goCard(i) {
+  const c = itemAt(i);
+  const years = quiz.cards.map(k => k.year), lo = Math.min(...years), hi = Math.max(...years);
+  const upd = {};
+  sortedPlayers().forEach(p => {
+    if (!Array.isArray(p.tl) || !p.tl.length) {
+      const y = lo + Math.floor(Math.random() * (hi - lo + 1));
+      upd[`players/${p.id}/tl`] = [{ y, t: "Startkort" }];
+      upd[`players/${p.id}/score`] = 1;
+    }
+  });
+  const base = {
+    mode: "timeline", target: quiz.target, title: quiz.title, qIndex: i, qKey: "q" + i, total: total(), replay: 0,
+    question: { text: c.clue, kind: c.kind, media: c.media, image: c.image, options: c.options },
+    duration: quiz.time, startAt: null, winner: null
+  };
+  if (c.media && c.media.when === "before") {
+    upd.state = { ...base, phase: "media" };
+    await update(ref(db, `rooms/${code}`), upd);
+    const len = (c.media.end ?? 0) - (c.media.start ?? 0);
+    if (len > 0) autoTimer = setTimeout(() => { if (state?.phase === "media" && state.qIndex === i) startAnswering(); }, (len + 2) * 1000);
+  } else {
+    upd.state = { ...base, phase: "question", startAt: serverTimestamp() };
+    await update(ref(db, `rooms/${code}`), upd);
+  }
+}
+async function revealCard() {
+  const i = state.qIndex, c = itemAt(i), key = state.qKey, Y = c.year;
+  const ans = (await get(ref(db, `rooms/${code}/answers/${key}`))).val() || {};
+  const upd = {};
+  let okCount = 0;
+  const results = sortedPlayers().map(p => {
+    const a = ans[p.id];
+    const tl = Array.isArray(p.tl) ? p.tl.slice() : [];
+    let ok = false;
+    if (a && Number.isInteger(a.choice) && a.choice >= 0 && a.choice <= tl.length) {
+      const s = a.choice;
+      ok = (s === 0 || tl[s - 1].y <= Y) && (s === tl.length || Y <= tl[s].y);
+      if (ok) tl.splice(s, 0, { y: Y, t: c.title });
+    }
+    if (ok) okCount++;
+    const guessOk = !!(c.options && a && a.guess === c.correct);
+    return { ...p, ok, guessOk, tl, stars: (p.stars || 0) + (guessOk ? 1 : 0), cards: tl.length, answered: !!a };
+  }).sort((a, b) => b.cards - a.cards || b.stars - a.stars || a.name.localeCompare(b.name));
+  results.forEach((r, idx) => {
+    const prev = results[idx - 1];
+    r._rank = prev && prev.cards === r.cards && prev.stars === r.stars ? prev._rank : idx + 1;
+    upd[`players/${r.id}/tl`] = r.tl;
+    upd[`players/${r.id}/score`] = r.cards;
+    upd[`players/${r.id}/stars`] = r.stars;
+    upd[`players/${r.id}/last`] = { q: r.answered ? key : null, correct: r.ok, guessOk: r.guessOk, rank: r._rank, cards: r.cards };
+  });
+  const winner = results.find(r => r.cards >= quiz.target);
+  upd["state/phase"] = "reveal";
+  upd["state/reveal"] = { year: Y, title: c.title, sub: c.sub || "", answer: c.options ? c.options[c.correct] : null };
+  upd["state/answered"] = Object.keys(ans).length;
+  upd["state/okCount"] = okCount;
+  upd["state/winner"] = winner ? winner.name : null;
+  upd["state/leaderboard"] = results.slice(0, 8).map(r => ({ name: r.name, score: r.cards, stars: r.stars, delta: r.ok ? 1 : 0, rank: r._rank }));
+  await update(ref(db, `rooms/${code}`), upd);
 }
 async function startAnswering() {
   clearTimeout(autoTimer);
@@ -209,6 +326,7 @@ async function reveal() {
   if (state?.phase !== "question" || revealing === state.qKey) return;
   revealing = state.qKey;
   clearInterval(tick);
+  if (isTL()) return revealCard();
   const i = state.qIndex, q = quiz.questions[i], key = state.qKey;
   const ans = (await get(ref(db, `rooms/${code}/answers/${key}`))).val() || {};
   const dur = state.duration * 1000;
@@ -239,16 +357,21 @@ async function reveal() {
 }
 async function finish() {
   const list = sortedPlayers();
-  const lb = list.map((p, idx) => ({ name: p.name, score: p.score, rank: idx + 1 }));
-  for (let k = 1; k < lb.length; k++) if (lb[k].score === lb[k - 1].score) lb[k].rank = lb[k - 1].rank;
+  if (isTL()) list.sort((a, b) => b.score - a.score || (b.stars || 0) - (a.stars || 0) || a.name.localeCompare(b.name));
+  const lb = list.map((p, idx) => ({ name: p.name, score: p.score, stars: p.stars || 0, rank: idx + 1 }));
+  for (let k = 1; k < lb.length; k++) if (lb[k].score === lb[k - 1].score && lb[k].stars === lb[k - 1].stars) lb[k].rank = lb[k - 1].rank;
   const upd = { "state/phase": "final", "state/leaderboard": lb.slice(0, 10) };
   list.forEach((p, idx) => { upd[`players/${p.id}/last/rank`] = lb[idx].rank; });
   await update(ref(db, `rooms/${code}`), upd);
 }
 async function restart() {
   if (!confirm("Nollställa poängen och börja om?")) return;
-  const upd = { answers: null, state: { phase: "lobby", total: quiz.questions.length, title: quiz.title } };
-  sortedPlayers().forEach(p => { upd[`players/${p.id}/score`] = 0; upd[`players/${p.id}/streak`] = 0; upd[`players/${p.id}/last`] = null; });
+  if (isTL()) { quiz.order = shuffle(quiz.cards.map((_, k) => k)); save(); }
+  const upd = { answers: null, state: lobbyState() };
+  sortedPlayers().forEach(p => {
+    upd[`players/${p.id}/score`] = 0; upd[`players/${p.id}/streak`] = 0; upd[`players/${p.id}/last`] = null;
+    upd[`players/${p.id}/tl`] = null; upd[`players/${p.id}/stars`] = null;
+  });
   revealing = null;
   await update(ref(db, `rooms/${code}`), upd);
 }
