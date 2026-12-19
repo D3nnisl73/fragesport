@@ -1,0 +1,82 @@
+=====FIL: ljudtest.html 155195d95f26=====
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ljudtest</title>
+<link rel="stylesheet" href="css/style.css?v=4">
+<style>
+  .host table td { vertical-align: middle; }
+  #yt { width: 100%; aspect-ratio: 16/9; border-radius: 12px; overflow: hidden; background: #000; }
+</style>
+</head>
+<body>
+<div class="host stack">
+  <div class="brand" style="font-size:22px">Fråge<b>sport</b> <span class="muted" style="font-weight:400">· ljudtest</span></div>
+  <div class="panel stack">
+    <p class="muted small">Kontrollerar att varje klipp i kortleken går att spela inbäddat. Tryck ▶ för att lyssna på ett klipp.</p>
+    <select id="deck">
+      <option value="spel/tidslinje-ljud.json">🔊 Ljud</option>
+      <option value="spel/tidslinje-musik.json">🎵 Låtar</option>
+    </select>
+    <div class="row"><button id="runBtn">Testa alla klipp</button><span id="sum" class="muted small"></span></div>
+    <div id="yt"><div id="player"></div></div>
+    <table id="list"></table>
+  </div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const ERR = { 2: "ogiltigt id", 5: "HTML5-fel", 100: "videon finns inte", 101: "inbäddning ej tillåten", 150: "inbäddning ej tillåten", 153: "saknar referer" };
+let cards = [], player, ready, cur = -1, testing = false, timer;
+const status = {};
+
+function load() {
+  fetch($("#deck").value + "?t=" + Date.now()).then(r => r.json()).then(d => {
+    cards = d.cards.filter(c => c.media && c.media.type === "youtube");
+    Object.keys(status).forEach(k => delete status[k]);
+    draw();
+  });
+}
+function draw() {
+  $("#list").innerHTML = cards.map((c, i) => `<tr><td>${c.year}</td><td>${c.title}<br><span class="muted small">${c.media.id} · ${c.media.start || 0}–${c.media.end ?? "slut"} s</span></td>
+    <td id="s${i}">${status[i] || ""}</td><td><button class="ghost small" data-i="${i}" style="padding:6px 12px">▶</button></td></tr>`).join("");
+  $("#list").querySelectorAll("[data-i]").forEach(b => b.onclick = () => play(+b.dataset.i, false));
+  const ok = Object.values(status).filter(s => s.startsWith("✅")).length, bad = Object.values(status).filter(s => s.startsWith("❌")).length;
+  $("#sum").textContent = ok + bad ? `${ok} fungerar · ${bad} fel` : "";
+}
+function set(i, s) { status[i] = s; draw(); }
+function play(i, mute) {
+  cur = i; const m = cards[i].media;
+  if (!player) return;
+  if (mute) player.mute(); else player.unMute();
+  player.loadVideoById({ videoId: m.id, startSeconds: m.start || 0, endSeconds: m.end || undefined });
+  clearTimeout(timer);
+  if (testing) timer = setTimeout(() => { if (!status[i]) set(i, "❌ startar inte"); next(); }, 8000);
+}
+function next() {
+  if (!testing) return;
+  const i = cur + 1;
+  if (i >= cards.length) { testing = false; player.stopVideo(); return; }
+  play(i, true);
+}
+window.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player("player", {
+    width: "100%", height: "100%",
+    playerVars: { playsinline: 1, controls: 1, rel: 0 },
+    events: {
+      onStateChange: e => {
+        if (e.data === 1) { if (!status[cur]?.startsWith("❌")) set(cur, "✅ spelar"); if (testing) { clearTimeout(timer); setTimeout(next, 800); } }
+      },
+      onError: e => { set(cur, `❌ ${ERR[e.data] || "fel " + e.data}`); if (testing) { clearTimeout(timer); setTimeout(next, 300); } }
+    }
+  });
+};
+$("#runBtn").onclick = () => { Object.keys(status).forEach(k => delete status[k]); draw(); testing = true; cur = -1; next(); };
+$("#deck").onchange = load;
+load();
+const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.append(s);
+</script>
+</body>
+</html>
