@@ -4,10 +4,14 @@ import {
 } from "./common.js";
 
 let uid, code, me = null, state = null, myAnswerKey = null, tick = null, unsubs = [], localStart = {};
+let pick = { tag: null, slot: null, guess: null };
+const isTL = () => state?.mode === "timeline";
+const scoreTxt = () => isTL() ? `${me.score || 0} kort${me.stars ? " · " + me.stars + "⭐" : ""}` : `${me.score || 0} p`;
 
 const views = ["vCode", "vName", "vMsg", "vQ"];
 function show(id) { views.forEach(v => $("#" + v).classList.toggle("hidden", v !== id)); }
 function msg(icon, title, text = "") {
+  document.getElementById("tlMine")?.remove();
   $("#msgIcon").textContent = icon; $("#msgTitle").textContent = title; $("#msgText").textContent = text; show("vMsg");
 }
 
@@ -64,7 +68,7 @@ function enter() {
     }
     me = s.val();
     $("#meName").textContent = me.name; $("#meName").classList.remove("hidden");
-    $("#meScore").textContent = (me.score || 0) + " p"; $("#meScore").classList.remove("hidden");
+    $("#meScore").textContent = state ? scoreTxt() : (me.score || 0) + " p"; $("#meScore").classList.remove("hidden");
     render();
   }));
   unsubs.push(onValue(ref(db, `rooms/${code}/state`), s => { state = s.val() || { phase: "lobby" }; render(); }));
@@ -77,6 +81,8 @@ function render() {
   if (!me || !state) return;
   clearInterval(tick);
   const ph = state.phase;
+  $("#meScore").textContent = scoreTxt();
+  if (isTL()) return renderTL(ph);
   if (ph === "lobby") return msg("🎉", `Välkommen ${me.name}!`, "Titta på TV:n. Spelet startar snart.");
   if (ph === "media") return msg("📺", "Titta och lyssna på TV:n", `Fråga ${state.qIndex + 1} av ${state.total}`);
   if (ph === "question") return renderQuestion();
@@ -133,13 +139,86 @@ function renderQuestion() {
   upd(); tick = setInterval(upd, 100);
 }
 
-async function answer(choice, key, tag) {
+// ---------- Tidslinje ----------
+function tlList() { return Array.isArray(me.tl) ? me.tl : []; }
+function tlHtml(list, hiYear) {
+  return `<div class="tlist">${list.map(c =>
+    `<div class="tcard${c.y === hiYear ? " hi" : ""}"><b>${c.y}</b><span>${esc(c.t)}</span></div>`).join("")}</div>`;
+}
+function renderTL(ph) {
+  const n = `Kort ${(state.qIndex ?? 0) + 1}`;
+  if (ph === "lobby") return msg("🎉", `Välkommen ${me.name}!`,
+    `Tidslinje: placera korten i rätt ordning efter årtal. Först till ${state.target || 10} kort vinner. Titta på TV:n.`);
+  if (ph === "media") return msg("🎧", "Lyssna på TV:n", n);
+  if (ph === "question") return renderTLQuestion();
+  const l = me.last || {}, r = state.reveal || {};
+  if (ph === "reveal") {
+    const what = `${r.year} · ${r.title}${r.sub ? " – " + r.sub : ""}`;
+    let icon, title, text;
+    if (l.q !== state.qKey) { icon = "⌛"; title = "Du hann inte svara"; text = what; }
+    else if (l.correct) { icon = "✅"; title = "Rätt plats! Kortet är ditt"; text = what; }
+    else { icon = "❌"; title = `Fel – det var ${r.year}`; text = what; }
+    if (l.q === state.qKey && r.answer) text += l.guessOk ? `\n⭐ Rätt gissat: ${r.answer}` : `\nRätt svar: ${r.answer}`;
+    if (state.winner) text += `\n🏁 ${state.winner} har nått ${state.target} kort!`;
+    msg(icon, title, text);
+    $("#msgText").insertAdjacentHTML("afterend", `<div id="tlMine">${tlHtml(tlList(), l.correct ? r.year : null)}</div>`);
+    return;
+  }
+  if (ph === "leaderboard") return msg("🏆", `Du ligger ${ordinal(l.rank || "-")}`, scoreTxt());
+  if (ph === "final") {
+    const rk = l.rank;
+    const icon = rk === 1 ? "🥇" : rk === 2 ? "🥈" : rk === 3 ? "🥉" : "🎊";
+    return msg(icon, rk ? `Du kom ${ordinal(rk)}!` : "Spelet är slut", scoreTxt());
+  }
+}
+function renderTLQuestion() {
+  const key = state.qKey;
+  const tag = `${code}:${key}:${state.startAt}`;
+  if (myAnswerKey === tag || localStorage.getItem("quiz.ans") === tag) return msg("📨", "Placering skickad", "Vänta på facit på TV:n…");
+  if (pick.tag !== tag) pick = { tag, slot: null, guess: null };
+  show("vQ");
+  const q = state.question || {}, list = tlList();
+  $("#qNum").textContent = `Kort ${state.qIndex + 1} av ${state.total} · först till ${state.target}`;
+  $("#qText").textContent = q.text || "När hände det?";
+  const box = $("#qAnswers");
+  box.className = "tl";
+  const gap = k => `<button class="gap${pick.slot === k ? " sel" : ""}" data-slot="${k}">${pick.slot === k ? "📍 Här!" : "＋ Här"}</button>`;
+  let h = `<div class="tlhint">Tryck där kortet passar in i din tidslinje</div>${gap(0)}`;
+  list.forEach((c, k) => { h += `<div class="tcard"><b>${c.y}</b><span>${esc(c.t)}</span></div>${gap(k + 1)}`; });
+  if (q.options) {
+    h += `<div class="tlhint">⭐ Bonus (valfritt): vad är det?</div><div class="guess">${q.options.map((o, i) =>
+      `<button data-g="${i}" class="${pick.guess === i ? "sel" : ""}" style="background:${COLORS[i]}">${esc(o)}</button>`).join("")}</div>`;
+  }
+  h += `<button id="tlSend" class="primary"${pick.slot === null ? " disabled" : ""}>Lås placering ✔</button>`;
+  box.innerHTML = h;
+  const tap = (el, fn) => { const go = e => { e.preventDefault(); fn(); }; el.addEventListener("pointerup", go); el.addEventListener("click", go); };
+  box.querySelectorAll("[data-slot]").forEach(b => tap(b, () => { pick.slot = +b.dataset.slot; renderTLQuestion(); }));
+  box.querySelectorAll("[data-g]").forEach(b => tap(b, () => { const g = +b.dataset.g; pick.guess = pick.guess === g ? null : g; renderTLQuestion(); }));
+  tap($("#tlSend"), () => { if (pick.slot !== null) answer(pick.slot, key, tag, pick.guess); });
+  if (localStart.tag !== tag) {
+    const skew = serverNow() - state.startAt;
+    localStart = { tag, at: Date.now() - (skew > 0 && skew < state.duration * 1000 ? skew : 0) };
+  }
+  const end = localStart.at + state.duration * 1000;
+  clearInterval(tick);
+  const upd = () => {
+    const left = Math.max(0, end - Date.now());
+    $("#qLeft").textContent = Math.ceil(left / 1000);
+    $("#qBar").style.width = (left / (state.duration * 1000) * 100) + "%";
+    if (left <= 0) clearInterval(tick);
+  };
+  upd(); tick = setInterval(upd, 100);
+}
+
+async function answer(choice, key, tag, guess = null) {
   if (myAnswerKey === tag) return;
   myAnswerKey = tag;
   $("#qAnswers").querySelectorAll("button").forEach(b => b.disabled = true);
   if (navigator.vibrate) navigator.vibrate(30);
+  const val = { choice, at: serverTimestamp() };
+  if (Number.isInteger(guess)) val.guess = guess;
   try {
-    await set(ref(db, `rooms/${code}/answers/${key}/${uid}`), { choice, at: serverTimestamp() });
+    await set(ref(db, `rooms/${code}/answers/${key}/${uid}`), val);
     localStorage.setItem("quiz.ans", tag);
     render();
   } catch (e) {
