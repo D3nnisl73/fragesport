@@ -23,6 +23,10 @@
               ".validate": "newData.hasChildren(['choice', 'at']) && newData.child('choice').isNumber() && newData.child('at').val() === now"
             }
           }
+        },
+        "cmd": {
+          ".write": "auth != null && root.child('rooms/' + $code + '/leader').val() === auth.uid",
+          ".validate": "newData.hasChildren(['n', 'at', 'ph']) && newData.child('n').isNumber() && newData.child('at').val() === now"
         }
       }
     },

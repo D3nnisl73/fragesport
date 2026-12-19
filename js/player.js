@@ -72,10 +72,42 @@ function enter() {
     $("#meScore").textContent = state ? scoreTxt() : (me.score || 0) + " p"; $("#meScore").classList.remove("hidden");
     render();
   }));
-  unsubs.push(onValue(ref(db, `rooms/${code}/state`), s => { state = s.val() || { phase: "lobby" }; render(); }));
+  unsubs.push(onValue(ref(db, `rooms/${code}/state`), s => { state = s.val() || { phase: "lobby" }; render(); leadBar(); }));
+  unsubs.push(onValue(ref(db, `rooms/${code}/leader`), s => { isLeader = s.val() === uid; leadBar(); }));
   unsubs.push(onValue(ref(db, `rooms/${code}/meta`), s => {
     if (!s.exists()) { msg("🏁", "Spelet är avslutat", "Tack för att du var med!"); localStorage.removeItem("quiz.room"); unsubs.forEach(u => u()); }
   }));
+}
+
+// ---------- Spelledare: knapp för att gå vidare ----------
+let isLeader = false;
+document.head.insertAdjacentHTML("beforeend", `<style>
+#leadBar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgba(11,15,26,.94); border-top: 1px solid var(--line); z-index: 20; display: flex; gap: 10px; align-items: center; }
+#leadBar button { flex: 1; padding: 14px; font-size: 18px; touch-action: manipulation; }
+#leadBar span { font-size: 13px; color: var(--muted); }
+body.lead .phone { padding-bottom: 100px; }
+</style>`);
+function leadBar() {
+  let bar = document.getElementById("leadBar");
+  const labels = { reveal: "▶ Nästa fråga", leaderboard: "▶ Nästa fråga" };
+  const ph = state?.phase;
+  let label = isLeader && me ? labels[ph] : null;
+  if (label && (ph === "reveal" || ph === "leaderboard") && ((state.qIndex ?? 0) >= (state.total ?? 0) - 1 || state.winner)) label = "🏆 Visa slutresultat";
+  document.body.classList.toggle("lead", !!label);
+  if (!label) { bar?.remove(); return; }
+  if (!bar) {
+    bar = document.createElement("div"); bar.id = "leadBar";
+    bar.innerHTML = `<span>👑 Spelledare</span><button></button>`;
+    document.body.append(bar);
+  }
+  const b = bar.querySelector("button");
+  b.textContent = label; b.disabled = false;
+  b.onclick = () => {
+    b.disabled = true;
+    set(ref(db, `rooms/${code}/cmd`), { n: Date.now(), at: serverTimestamp(), ph, q: state.qKey || "" })
+      .catch(e => { alert("Kunde inte skicka: " + e.message); b.disabled = false; });
+    setTimeout(() => { b.disabled = false; }, 2500);
+  };
 }
 
 function render() {
@@ -143,9 +175,19 @@ function renderQuestion() {
 // ---------- Tidslinje ----------
 function tlList() { return Array.isArray(me.tl) ? me.tl : []; }
 function tlHtml(list, hiYear) {
-  return `<div class="tlist">${list.map(c =>
-    `<div class="tcard${c.y === hiYear ? " hi" : ""}"><b>${c.y}</b><span>${esc(c.t)}</span></div>`).join("")}</div>`;
+  return `<div class="tlist"><div class="tlend">⬆ Äldst</div>${list.map(c =>
+    `<div class="tcard${c.y === hiYear ? " hi" : ""}"><b>${c.y}</b><span>${esc(c.t)}</span></div>`).join("")}<div class="tlend">⬇ Nyast</div></div>`;
 }
+// Text på luckorna så att man ser om kortet hamnar före, mellan eller efter
+function gapTxt(list, k) {
+  if (!list.length) return "Här";
+  if (k === 0) return `Före ${list[0].y}`;
+  if (k === list.length) return `Efter ${list[k - 1].y}`;
+  return `Mellan ${list[k - 1].y} och ${list[k].y}`;
+}
+document.head.insertAdjacentHTML("beforeend", `<style>
+.tlend { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: center; }
+</style>`);
 function renderTL(ph) {
   const n = `Kort ${(state.qIndex ?? 0) + 1}`;
   if (ph === "lobby") return msg("🎉", `Välkommen ${me.name}!`, isTurn()
@@ -199,9 +241,10 @@ function renderTLQuestion(opt = {}) {
   box.className = "tl";
   const gap = k => k === opt.block
     ? `<button class="gap" disabled>✋ ${esc(state.activeName || "")}s val</button>`
-    : `<button class="gap${pick.slot === k ? " sel" : ""}" data-slot="${k}">${pick.slot === k ? "📍 Här!" : "＋ Här"}</button>`;
-  let h = `<div class="tlhint">${opt.hint || "Tryck där kortet passar in i din tidslinje"}</div>${gap(0)}`;
+    : `<button class="gap${pick.slot === k ? " sel" : ""}" data-slot="${k}">${pick.slot === k ? "📍 " : "＋ "}${gapTxt(list, k)}</button>`;
+  let h = `<div class="tlhint">${opt.hint || "Tryck där kortet passar in i din tidslinje"}</div><div class="tlend">⬆ Äldst</div>${gap(0)}`;
   list.forEach((c, k) => { h += `<div class="tcard"><b>${c.y}</b><span>${esc(c.t)}</span></div>${gap(k + 1)}`; });
+  h += `<div class="tlend">⬇ Nyast</div>`;
   if (q.options && !opt.noBonus) {
     h += `<div class="tlhint">⭐ Bonus (valfritt): vad är det?</div><div class="guess">${q.options.map((o, i) =>
       `<button data-g="${i}" class="${pick.guess === i ? "sel" : ""}" style="background:${COLORS[i]}">${esc(o)}</button>`).join("")}</div>`;
