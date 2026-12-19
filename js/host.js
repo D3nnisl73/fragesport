@@ -151,6 +151,30 @@ function openGame() {
   unsubs.push(onValue(ref(db, `rooms/${code}/players`), s => { players = s.val() || {}; renderPlayers(); checkAllAnswered(); }));
   unsubs.push(onValue(ref(db, `rooms/${code}/state`), s => { state = s.val(); renderControls(); }));
   unsubs.push(onValue(ref(db, `rooms/${code}/meta`), s => { if (!s.exists()) reset(); }));
+  // Spelledare: en spelare som får trycka "Nästa" på sin mobil
+  lastCmd = null;
+  unsubs.push(onValue(ref(db, `rooms/${code}/leader`), s => { leader = s.val(); renderPlayers(); }));
+  unsubs.push(onValue(ref(db, `rooms/${code}/cmd`), s => {
+    const c = s.val();
+    if (lastCmd === null) { lastCmd = c?.n || 0; return; }
+    if (!c || c.n <= lastCmd) return;
+    lastCmd = c.n; leaderCmd(c);
+  }));
+}
+
+let leader = null, lastCmd = null;
+async function leaderCmd(c) {
+  if (!state || !quiz || busy) return;
+  if (c.ph !== state.phase || (c.q || "") !== (state.qKey || "")) return; // gammalt eller dubbelt tryck
+  busy = true;
+  try {
+    const i = state.qIndex ?? -1, last = i >= total() - 1 || (isTL() && !!state.winner);
+    if (state.phase === "lobby") await goQuestion(0);
+    else if (state.phase === "media") await startAnswering();
+    else if (state.phase === "question") await reveal();
+    else if (state.phase === "reveal" || state.phase === "leaderboard") await (last ? finish() : goQuestion(i + 1));
+  } catch (e) { console.error(e); }
+  busy = false;
 }
 
 function reset() {
@@ -173,10 +197,13 @@ function renderPlayers() {
   $("#pCount").textContent = list.length;
   const key = state?.qKey;
   $("#pTable").innerHTML = list.map(p => `<tr>
-    <td>${esc(p.name)} ${state?.phase === "question" && answers[p.id] ? "✓" : ""}</td>
+    <td>${p.id === leader ? "👑 " : ""}${esc(p.name)} ${state?.phase === "question" && answers[p.id] ? "✓" : ""}</td>
     <td style="text-align:right;font-weight:700">${p.score}</td>
+    <td style="text-align:right;width:40px"><button class="ghost small" data-lead="${p.id}" title="Gör till spelledare" style="padding:4px 10px;${p.id === leader ? "border-color:#f5b301" : "opacity:.5"}">👑</button></td>
     <td style="text-align:right;width:40px"><button class="ghost small" data-kick="${p.id}" style="padding:4px 10px">✕</button></td></tr>`).join("")
     || `<tr><td class="muted">Inga spelare än.</td></tr>`;
+  $("#pTable").querySelectorAll("[data-lead]").forEach(b => b.onclick = () =>
+    set(ref(db, `rooms/${code}/leader`), b.dataset.lead === leader ? null : b.dataset.lead));
   $("#pTable").querySelectorAll("[data-kick]").forEach(b => b.onclick = () => {
     const p = players[b.dataset.kick];
     if (confirm(`Ta bort ${p?.name}?`)) remove(ref(db, `rooms/${code}/players/${b.dataset.kick}`));
