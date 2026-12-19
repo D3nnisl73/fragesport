@@ -1,0 +1,333 @@
+=====FIL: index.html b50a7216e861=====
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Frågesport</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="phone">
+  <header>
+    <div class="brand">Fråge<b>sport</b></div>
+    <div class="row"><span class="chip hidden" id="meName"></span><span class="chip hidden" id="meScore"></span></div>
+  </header>
+
+  <!-- Ange kod -->
+  <section id="vCode" class="center hidden">
+    <div class="panel stack">
+      <h2>Gå med i spelet</h2>
+      <p class="muted">Skriv koden som visas på TV:n.</p>
+      <input id="codeInput" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="KOD" style="text-align:center;font-size:32px;letter-spacing:.3em;text-transform:uppercase">
+      <button id="codeBtn">Fortsätt</button>
+      <p id="codeErr" class="result-bad"></p>
+    </div>
+  </section>
+
+  <!-- Ange namn -->
+  <section id="vName" class="center hidden">
+    <div class="panel stack">
+      <h2>Vad heter du?</h2>
+      <p class="muted">Rum <b id="roomLbl"></b></p>
+      <input id="nameInput" maxlength="20" autocomplete="nickname" placeholder="Ditt namn">
+      <button id="nameBtn">Gå med</button>
+      <p id="nameErr" class="result-bad"></p>
+    </div>
+  </section>
+
+  <!-- Vänta / meddelanden -->
+  <section id="vMsg" class="center hidden">
+    <div id="msgIcon" class="huge">⏳</div>
+    <div id="msgTitle" class="big"></div>
+    <p id="msgText" class="muted"></p>
+  </section>
+
+  <!-- Fråga -->
+  <section id="vQ" class="hidden" style="flex:1;display:flex;flex-direction:column">
+    <div class="row" style="justify-content:space-between"><span class="muted" id="qNum"></span><span class="big" id="qLeft"></span></div>
+    <div class="timerbar"><div id="qBar"></div></div>
+    <p id="qText" style="font-size:18px;font-weight:700;margin:0 0 14px"></p>
+    <div class="answers" id="qAnswers"></div>
+  </section>
+</div>
+<script type="module" src="js/player.js"></script>
+</body>
+</html>
+=====FIL: tv.html 542f7618f035=====
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Frågesport – TV</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+</head>
+<body>
+<div class="tv">
+  <header>
+    <div class="brand" style="font-size:3vh">Fråge<b>sport</b> <span class="muted" id="title" style="font-weight:400"></span></div>
+    <div class="muted" id="hdrRight"></div>
+  </header>
+  <div class="main" id="main"></div>
+</div>
+<div class="overlay hidden" id="soundGate">
+  <div class="stack">
+    <div class="huge">🔊</div>
+    <button id="soundBtn" style="font-size:3vh;padding:2vh 4vh">Klicka för att aktivera ljud</button>
+    <p class="muted">Behövs bara om TV-vyn öppnats i en vanlig webbläsare.</p>
+  </div>
+</div>
+<script type="module" src="js/tv.js"></script>
+</body>
+</html>
+=====FIL: css/style.css e82aabfbaefc=====
+:root {
+  --bg: #0b0f1a;
+  --panel: #141a2a;
+  --panel2: #1b2338;
+  --line: #2a3450;
+  --text: #eef2ff;
+  --muted: #8b96b5;
+  --accent: #7c5cff;
+  --accent2: #22d3ee;
+  --good: #2fb36b;
+  --bad: #e5484d;
+  --radius: 18px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: radial-gradient(1200px 700px at 15% -10%, #23185a 0%, transparent 60%),
+              radial-gradient(900px 600px at 110% 110%, #08374a 0%, transparent 55%), var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { margin: 0 0 .5em; line-height: 1.15; }
+.muted { color: var(--muted); }
+.hidden { display: none !important; }
+.panel {
+  background: linear-gradient(180deg, var(--panel2), var(--panel));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.35);
+}
+.brand { font-weight: 800; letter-spacing: .02em; }
+.brand b { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+input, textarea, select {
+  width: 100%; font: inherit; color: var(--text);
+  background: #0e1322; border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px 16px; outline: none;
+}
+input:focus, textarea:focus { border-color: var(--accent); }
+button {
+  font: inherit; font-weight: 700; color: #fff; cursor: pointer;
+  background: linear-gradient(180deg, #8a6dff, var(--accent));
+  border: 0; border-radius: 12px; padding: 14px 18px;
+  box-shadow: 0 6px 18px rgba(124,92,255,.35);
+}
+button:disabled { opacity: .45; cursor: default; }
+button.ghost { background: transparent; border: 1px solid var(--line); box-shadow: none; color: var(--text); }
+button.danger { background: linear-gradient(180deg, #f0626a, var(--bad)); box-shadow: none; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.stack > * + * { margin-top: 12px; }
+
+/* ---------- Mobil (spelare) ---------- */
+.phone { max-width: 520px; margin: 0 auto; min-height: 100%; padding: 18px 16px 30px; display: flex; flex-direction: column; }
+.phone header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.chip { background: #0e1322; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+.center { flex: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+.big { font-size: 28px; font-weight: 800; }
+.huge { font-size: 64px; font-weight: 900; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; }
+.answers button {
+  min-height: 120px; font-size: 20px; border-radius: 16px; box-shadow: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  text-align: center; padding: 12px; overflow-wrap: anywhere;
+}
+.answers button .shape { font-size: 34px; opacity: .9; }
+.answers.two { grid-template-columns: 1fr; }
+.timerbar { height: 8px; border-radius: 99px; background: #0e1322; overflow: hidden; margin: 6px 0 14px; }
+.timerbar > div { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); width: 100%; }
+.result-good { color: var(--good); }
+.result-bad { color: var(--bad); }
+
+/* ---------- TV ---------- */
+.tv { height: 100vh; overflow: hidden; padding: 3vh 4vw; display: flex; flex-direction: column; }
+.tv header { display: flex; justify-content: space-between; align-items: center; font-size: 2.2vh; margin-bottom: 2vh; }
+.tv .main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.lobby { display: grid; grid-template-columns: auto 1fr; gap: 4vw; align-items: center; flex: 1; }
+.qrbox { background: #fff; border-radius: 24px; padding: 2vh; width: 42vh; height: 42vh; }
+.qrbox svg { width: 100%; height: 100%; display: block; }
+.code { font-size: 12vh; font-weight: 900; letter-spacing: .12em; line-height: 1; }
+.names { display: flex; flex-wrap: wrap; gap: 1vh; margin-top: 3vh; }
+.names span { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 1vh 2vh; font-size: 2.6vh; animation: pop .35s ease; }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.qtext { font-size: 5.4vh; font-weight: 800; text-align: center; margin: 1vh 0 3vh; }
+.qmeta { display: flex; justify-content: space-between; align-items: center; font-size: 2.6vh; color: var(--muted); }
+.ring { width: 12vh; height: 12vh; position: relative; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring .n { position: absolute; inset: 0; display: grid; place-items: center; font-size: 5vh; font-weight: 900; }
+.mediawrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; margin-bottom: 2vh; position: relative; }
+.mediawrap img, .mediawrap video { max-width: 100%; max-height: 100%; border-radius: 18px; }
+.ytbox { width: 100%; height: 100%; max-width: 160vh; aspect-ratio: 16/9; position: relative; border-radius: 18px; overflow: hidden; }
+.ytbox iframe, .ytbox > div { width: 100%; height: 100%; border: 0; }
+.cover { position: absolute; inset: 0; display: grid; place-items: center; font-size: 20vh;
+  background: radial-gradient(circle at 50% 40%, #2b1f6e, #0b0f1a 70%); }
+.cover span { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.12); } }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 2vh; }
+.opt { border-radius: 18px; padding: 3vh 3vh; font-size: 3.8vh; font-weight: 800; display: flex; align-items: center; gap: 2vh; position: relative; overflow: hidden; transition: opacity .3s, transform .3s; }
+.opt .shape { font-size: 4.4vh; }
+.opt .cnt { margin-left: auto; font-size: 3.4vh; opacity: .95; }
+.opt.dim { opacity: .25; }
+.opt.win { transform: scale(1.03); box-shadow: 0 0 0 .6vh #fff inset; }
+.board { max-width: 120vh; width: 100%; margin: 0 auto; }
+.board .item { display: flex; align-items: center; gap: 2vh; background: var(--panel2); border: 1px solid var(--line); border-radius: 16px; padding: 2vh 3vh; font-size: 3.6vh; margin-bottom: 1.4vh; }
+.board .pos { width: 6vh; font-weight: 900; color: var(--muted); }
+.board .nm { flex: 1; font-weight: 700; }
+.board .sc { font-weight: 900; }
+.board .dl { color: var(--good); font-size: 2.6vh; width: 12vh; text-align: right; }
+.podium { display: flex; justify-content: center; align-items: flex-end; gap: 3vw; flex: 1; padding-bottom: 4vh; }
+.podium .p { width: 26vh; text-align: center; }
+.podium .blk { border-radius: 18px 18px 0 0; display: grid; place-items: center; font-size: 8vh; font-weight: 900; }
+.podium .nm { font-size: 4vh; font-weight: 800; margin-bottom: 1vh; }
+.podium .sc { font-size: 3vh; color: var(--muted); margin-bottom: 1vh; }
+.overlay { position: fixed; inset: 0; background: rgba(5,8,15,.86); display: grid; place-items: center; z-index: 10; text-align: center; }
+
+/* ---------- Värd ---------- */
+.host { max-width: 760px; margin: 0 auto; padding: 18px 16px 40px; }
+.host .players { display: flex; flex-wrap: wrap; gap: 8px; }
+.host .players .chip button { padding: 0 0 0 8px; background: none; box-shadow: none; color: var(--muted); font-weight: 400; }
+.host table { width: 100%; border-collapse: collapse; }
+.host td { padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.small { font-size: 14px; }
+code { background: #0e1322; border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; font-size: 13px; word-break: break-all; }
+=====FIL: js/common.js fbda8d0581e1=====
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getDatabase, ref, onValue, set, update, get, remove, serverTimestamp, runTransaction, onDisconnect
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { firebaseConfig, PUBLIC_URL } from "./config.js";
+
+export { ref, onValue, set, update, get, remove, serverTimestamp, runTransaction, onDisconnect, PUBLIC_URL };
+
+export const app = initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const db = getDatabase(app);
+
+export const COLORS = ["#e5484d", "#3e7bfa", "#f5b301", "#2fb36b"];
+export const SHAPES = ["▲", "◆", "●", "■"];
+
+// Logga in anonymt (samma id behålls i webbläsaren, så man kommer tillbaka efter skärmlås)
+export async function signIn() {
+  await auth.authStateReady();
+  if (!auth.currentUser) await signInAnonymously(auth);
+  return auth.currentUser;
+}
+
+// Serverns klocka (för nedräkning som stämmer på alla enheter)
+let offset = 0;
+onValue(ref(db, ".info/serverTimeOffset"), s => { offset = s.val() || 0; });
+export const serverNow = () => Date.now() + offset;
+
+export const $ = sel => document.querySelector(sel);
+export function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+export function roomFromUrl() {
+  const r = new URLSearchParams(location.search).get("r");
+  return r ? r.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4) : null;
+}
+
+export function joinUrl(code) {
+  const base = location.hostname.endsWith("lodh.se") ? PUBLIC_URL : new URL("./", location.href).href;
+  return base + "?r=" + code;
+}
+
+export function qrSvg(text, cell = 8) {
+  /* global qrcode */
+  const qr = qrcode(0, "M");
+  qr.addData(text);
+  qr.make();
+  return qr.createSvgTag({ cellSize: cell, margin: 2, scalable: true });
+}
+
+// Poäng: rätt svar ger 500–1000 beroende på fart, plus bonus för svar i rad
+export function calcPoints(correct, elapsedMs, durationMs, base, streak) {
+  if (!correct) return 0;
+  const t = Math.min(Math.max(elapsedMs / durationMs, 0), 1);
+  const speed = Math.round(base * (1 - t / 2));
+  const bonus = Math.min(Math.max(streak - 1, 0) * 100, 500);
+  return speed + bonus;
+}
+
+export function ordinal(n) {
+  const m = n % 100;
+  return n + ((m % 10 === 1 || m % 10 === 2) && m !== 11 && m !== 12 ? ":a" : ":e");
+}
+=====FIL: js/config.js 02ac7716eb76=====
+// Firebase-inställningar för projektet fragesport-lodh.
+// Dessa är inte hemliga: åtkomsten styrs av säkerhetsreglerna i database.rules.json.
+export const firebaseConfig = {
+  apiKey: "AIzaSyDENfFHN6r6JkwupC31DWbcZeCH8nKFPLE",
+  authDomain: "fragesport-lodh.firebaseapp.com",
+  databaseURL: "https://fragesport-lodh-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "fragesport-lodh",
+  appId: "1:772589776347:web:47fec61544bf089fdccbfe"
+};
+
+// Adressen som spelarna ansluter till (visas som QR-kod på TV:n)
+export const PUBLIC_URL = "https://quiz.lodh.se/";
+=====FIL: exempel-fragor.json 77e4dc6fe300=====
+{
+  "title": "Exempelquiz",
+  "questions": [
+    { "text": "Vilken är Sveriges största sjö?", "options": ["Vättern", "Vänern", "Mälaren", "Storsjön"], "correct": 1, "time": 20 },
+    { "text": "Hur många ben har en spindel?", "options": ["6", "8", "10", "12"], "correct": 1, "time": 15 },
+    { "text": "Vilket grundämne har kemiska tecknet Fe?", "options": ["Fluor", "Järn", "Bly", "Silver"], "correct": 1, "time": 20 },
+    { "text": "Solen är en stjärna.", "options": ["Sant", "Falskt"], "correct": 0, "time": 10 },
+    { "text": "Vilket år landade människan första gången på månen?", "options": ["1965", "1969", "1972", "1975"], "correct": 1, "time": 20 }
+  ]
+}
+=====FIL: database.rules.json c7e4f9a69499=====
+{
+  "rules": {
+    "rooms": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && data.child('meta/hostUid').val() === auth.uid",
+        "meta": {
+          ".write": "auth != null && !data.exists()",
+          ".validate": "newData.child('hostUid').val() === auth.uid && $code.matches(/^[A-Z]{4}$/)"
+        },
+        "players": {
+          "$uid": {
+            "name": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms/' + $code + '/meta').exists()",
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20"
+            }
+          }
+        },
+        "answers": {
+          "$q": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('rooms/' + $code + '/players/' + $uid + '/name').exists() && root.child('rooms/' + $code + '/state/phase').val() === 'question' && root.child('rooms/' + $code + '/state/qKey').val() === $q && now <= root.child('rooms/' + $code + '/state/startAt').val() + root.child('rooms/' + $code + '/state/duration').val() * 1000 + 2000",
+              ".validate": "newData.hasChildren(['choice', 'at']) && newData.child('choice').isNumber() && newData.child('at').val() === now"
+            }
+          }
+        }
+      }
+    }
+  }
+}
+=====FIL: .nojekyll e3b0c44298fc=====
