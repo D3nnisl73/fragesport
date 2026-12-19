@@ -1,7 +1,8 @@
 import {
   db, ref, onValue, set, update, get, remove, serverTimestamp, runTransaction,
-  signIn, serverNow, $, esc, joinUrl, qrSvg, calcPoints, SHAPES
-} from "./common.js";
+  serverNow, $, esc, joinUrl, qrSvg, calcPoints, SHAPES,
+  auth, signInWithEmailAndPassword, signOut, sendPasswordResetEmail
+} from "./common.js?v=2";
 
 let uid, code, quiz = null, state = null, players = {}, answers = {};
 let unsubs = [], ansUnsub = null, tick = null, autoTimer = null, busy = false, wakeLock = null;
@@ -257,13 +258,61 @@ async function keepAwake() {
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && code) keepAwake(); });
 
-// ---------- Start ----------
-(async () => {
-  uid = (await signIn()).uid;
+// ---------- Inloggning ----------
+const LOGIN_ERR = {
+  "auth/invalid-credential": "Fel e-post eller lösenord.",
+  "auth/invalid-email": "Ogiltig e-postadress.",
+  "auth/too-many-requests": "För många försök. Vänta en stund och försök igen.",
+  "auth/network-request-failed": "Ingen anslutning. Kontrollera nätet."
+};
+function loginMsg(text, ok = false) { $("#loginErr").className = "small " + (ok ? "result-good" : "result-bad"); $("#loginErr").textContent = text; }
+function showLogin() {
+  $("#vLogin").classList.remove("hidden"); $("#vLoad").classList.add("hidden"); $("#vGame").classList.add("hidden");
+  $("#logoutBtn").classList.add("hidden");
+}
+async function isAdmin(u) {
+  try { return (await get(ref(db, `admins/${u.uid}`))).val() === true; } catch { return false; }
+}
+async function enterAsAdmin(u) {
+  if (!(await isAdmin(u))) {
+    showLogin();
+    $("#logoutBtn").classList.remove("hidden");
+    loginMsg(`Kontot ${u.email} är inte administratör ännu. Användar-id: ${u.uid}`);
+    return;
+  }
+  uid = u.uid;
+  $("#vLogin").classList.add("hidden"); $("#vLoad").classList.remove("hidden");
+  $("#logoutBtn").classList.remove("hidden"); $("#logoutBtn").title = u.email;
   const saved = JSON.parse(localStorage.getItem(LS) || "null");
   if (saved?.code) {
     const meta = (await get(ref(db, `rooms/${saved.code}/meta`))).val();
     if (meta && meta.hostUid === uid) { code = saved.code; quiz = saved.quiz; $("#resumeBox").classList.remove("hidden"); $("#resumeBtn").textContent = `Återuppta spel ${code}`; }
     else localStorage.removeItem(LS);
   }
-})().catch(e => { $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ Kunde inte ansluta till databasen: ${esc(e.message)}</span>`; });
+}
+$("#loginBtn").onclick = async () => {
+  const email = $("#loginEmail").value.trim(), pw = $("#loginPw").value;
+  if (!email || !pw) return loginMsg("Fyll i e-post och lösenord.");
+  $("#loginBtn").disabled = true; loginMsg("");
+  try { await enterAsAdmin((await signInWithEmailAndPassword(auth, email, pw)).user); }
+  catch (e) { loginMsg(LOGIN_ERR[e.code] || e.message); }
+  finally { $("#loginBtn").disabled = false; $("#loginPw").value = ""; }
+};
+$("#loginPw").addEventListener("keydown", e => { if (e.key === "Enter") $("#loginBtn").click(); });
+$("#resetBtn").onclick = async () => {
+  const email = $("#loginEmail").value.trim();
+  if (!email) return loginMsg("Skriv din e-post först, så skickar vi en länk.");
+  try { await sendPasswordResetEmail(auth, email); loginMsg("Om kontot finns har en återställningslänk skickats.", true); }
+  catch (e) { loginMsg(LOGIN_ERR[e.code] || e.message); }
+};
+$("#logoutBtn").onclick = async () => {
+  if (code && !confirm("Logga ut? Spelet fortsätter, men du kan bara styra det igen genom att logga in på samma konto.")) return;
+  await signOut(auth); location.reload();
+};
+
+// ---------- Start ----------
+(async () => {
+  await auth.authStateReady();
+  const u = auth.currentUser;
+  if (u && !u.isAnonymous) await enterAsAdmin(u); else showLogin();
+})().catch(e => { showLogin(); loginMsg("Kunde inte ansluta: " + e.message); });
