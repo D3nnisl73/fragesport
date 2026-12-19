@@ -106,6 +106,8 @@ function replayMedia() {
   });
 })().catch(e => { useQ(false); ov.innerHTML = `<div class="center"><div class="big">⚠️ Kunde inte ansluta</div><p class="muted">${esc(e.message)}</p></div>`; });
 
+const isTL = () => state?.mode === "timeline";
+const unitTxt = r => isTL() ? `${r.score} kort${r.stars ? ` <small>${r.stars}⭐</small>` : ""}` : `${r.score} p`;
 const playerList = () => Object.values(players).filter(p => p && p.name);
 
 // Fast layout: mediarutan flyttas aldrig i DOM:en (annars laddas YouTube om och börjar om)
@@ -123,7 +125,7 @@ function render() {
   clearInterval(tick);
   if (ansUnsub) { ansUnsub(); ansUnsub = null; }
   const ph = state?.phase || "lobby";
-  $("#hdrRight").textContent = state?.qKey && ph !== "lobby" && ph !== "final" ? `Fråga ${state.qIndex + 1} / ${state.total}` : `Kod ${code}`;
+  $("#hdrRight").textContent = state?.qKey && ph !== "lobby" && ph !== "final" ? `${isTL() ? "Kort" : "Fråga"} ${state.qIndex + 1} / ${state.total}` : `Kod ${code}`;
   if (ph === "lobby") { destroyMedia(); return renderLobby(); }
   if (ph === "media") return renderMedia();
   if (ph === "question") return renderQuestion();
@@ -145,6 +147,7 @@ function renderLobby() {
       <div class="code">${esc(code)}</div>
       <div class="muted" style="font-size:2.6vh;margin-top:3vh">${playerList().length} spelare anslutna</div>
       <div class="names">${names}</div>
+      ${isTL() ? `<div class="muted" style="font-size:2.6vh;margin-top:3vh">⏳ Tidslinje – placera varje kort i rätt ordning efter årtal. Först till ${state.target} kort vinner!</div>` : ""}
     </div></div>`;
 }
 
@@ -159,7 +162,7 @@ function renderMedia() {
   const q = state.question, m = mediaFor(q);
   qt.textContent = q.text;
   setMedia(m, true);
-  qb.innerHTML = `<div class="qmeta" style="justify-content:center;margin-top:2vh">Svarsalternativen kommer efter klippet</div>`;
+  qb.innerHTML = `<div class="qmeta" style="justify-content:center;margin-top:2vh">${isTL() ? "Lyssna noga – sedan placerar ni kortet på mobilen" : "Svarsalternativen kommer efter klippet"}</div>`;
 }
 
 function optsHtml(q, reveal) {
@@ -188,7 +191,7 @@ function renderQuestion() {
     <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" stroke="#2a3450" stroke-width="10" fill="none"/>
     <circle id="arc" cx="50" cy="50" r="44" stroke="url(#g)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="0"/>
     <defs><linearGradient id="g"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#7c5cff"/></linearGradient></defs></svg><div class="n" id="secs"></div></div>
-    <div style="text-align:right"><div style="font-size:5vh;font-weight:900;color:var(--text)" id="ansN">0</div><div>svar</div></div></div>` + optsHtml(q, false);
+    <div style="text-align:right"><div style="font-size:5vh;font-weight:900;color:var(--text)" id="ansN">0</div><div>svar</div></div></div>` + (isTL() ? tlHint(q) : optsHtml(q, false));
   ansUnsub = onValue(ref(db, `rooms/${code}/answers/${state.qKey}`), s => { answered = s.size; updateCounts(); });
   const end = state.startAt + state.duration * 1000, total = state.duration * 1000;
   const upd = () => {
@@ -198,6 +201,10 @@ function renderQuestion() {
     a.setAttribute("stroke-dashoffset", String(276.5 * (1 - left / total)));
   };
   upd(); tick = setInterval(upd, 100);
+}
+function tlHint(q) {
+  const bonus = q.options ? `<div class="muted" style="text-align:center;font-size:2.8vh;margin-top:1.5vh">⭐ Bonus: ${q.options.map(o => esc(o)).join(" · ")}</div>` : "";
+  return `<div style="text-align:center;font-size:4vh;font-weight:800">📲 Placera kortet i din tidslinje</div>${bonus}`;
 }
 function updateCounts() {
   const el = $("#ansN"); if (el) el.textContent = `${answered}/${playerList().length}`;
@@ -209,6 +216,18 @@ function renderReveal() {
   qt.textContent = q.text;
   if (m && media.key === state.qKey && media.el) media.el.querySelectorAll(".cover").forEach(c => c.remove());
   else destroyMedia();
+  if (isTL()) {
+    const r = state.reveal || {};
+    qb.innerHTML = `<div style="text-align:center;margin:1vh 0">
+      <div style="font-size:14vh;font-weight:900;line-height:1;background:linear-gradient(90deg,#22d3ee,#7c5cff);-webkit-background-clip:text;background-clip:text;color:transparent">${r.year ?? ""}</div>
+      ${r.title && r.title !== q.text ? `<div style="font-size:5vh;font-weight:800">${esc(r.title)}</div>` : ""}
+      ${r.sub ? `<div class="muted" style="font-size:3.2vh">${esc(r.sub)}</div>` : ""}
+      ${r.answer && r.answer !== r.title ? `<div style="font-size:3vh;margin-top:1vh">⭐ ${esc(r.answer)}</div>` : ""}
+      <div class="muted" style="font-size:2.8vh;margin-top:1.5vh">${state.okCount ?? 0} av ${state.answered ?? 0} placerade rätt</div>
+      ${state.winner ? `<div style="font-size:4.5vh;font-weight:900;margin-top:1.5vh">🏁 ${esc(state.winner)} har ${state.target} kort!</div>` : ""}
+    </div>`;
+    return;
+  }
   qb.innerHTML = `<div class="qmeta" style="justify-content:center;margin:2vh 0">${state.answered ?? 0} av ${playerList().length} svarade</div>` + optsHtml(q, true);
 }
 
@@ -217,7 +236,7 @@ function renderBoard() {
   const lb = state.leaderboard || [];
   ov.innerHTML = `<h1 style="text-align:center;font-size:6vh;margin-bottom:3vh">Topplista</h1><div class="board">${
     lb.slice(0, 6).map(r => `<div class="item"><span class="pos">${r.rank}</span><span class="nm">${esc(r.name)}</span>
-      <span class="dl">${r.delta ? "+" + r.delta : ""}</span><span class="sc">${r.score}</span></div>`).join("")
+      <span class="dl">${r.delta ? "+" + r.delta : ""}</span><span class="sc">${isTL() ? unitTxt(r) : r.score}</span></div>`).join("")
   }</div>`;
 }
 
@@ -227,7 +246,7 @@ function renderFinal() {
   const pod = [lb[1], lb[0], lb[2]];
   const h = [28, 40, 20], col = ["#9aa4bf", "#f5b301", "#c0793c"], medal = ["🥈", "🥇", "🥉"];
   ov.innerHTML = `<h1 style="text-align:center;font-size:6vh">Vinnare 🎉</h1><div class="podium">${pod.map((r, i) => r ? `
-    <div class="p"><div class="nm">${esc(r.name)}</div><div class="sc">${r.score} p</div>
+    <div class="p"><div class="nm">${esc(r.name)}</div><div class="sc">${unitTxt(r)}</div>
     <div class="blk" style="height:${h[i]}vh;background:linear-gradient(180deg,${col[i]},${col[i]}55)">${medal[i]}</div></div>` : `<div class="p"></div>`).join("")}
   </div>${lb.length > 3 ? `<div class="muted" style="text-align:center;font-size:2.6vh">${lb.slice(3, 10).map(r => `${r.rank}. ${esc(r.name)} (${r.score})`).join(" · ")}</div>` : ""}`;
 }
