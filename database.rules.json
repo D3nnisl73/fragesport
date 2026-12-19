@@ -1,0 +1,30 @@
+{
+  "rules": {
+    "rooms": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && data.child('meta/hostUid').val() === auth.uid",
+        "meta": {
+          ".write": "auth != null && !data.exists()",
+          ".validate": "newData.child('hostUid').val() === auth.uid && $code.matches(/^[A-Z]{4}$/)"
+        },
+        "players": {
+          "$uid": {
+            "name": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms/' + $code + '/meta').exists()",
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20"
+            }
+          }
+        },
+        "answers": {
+          "$q": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('rooms/' + $code + '/players/' + $uid + '/name').exists() && root.child('rooms/' + $code + '/state/phase').val() === 'question' && root.child('rooms/' + $code + '/state/qKey').val() === $q && now <= root.child('rooms/' + $code + '/state/startAt').val() + root.child('rooms/' + $code + '/state/duration').val() * 1000 + 2000",
+              ".validate": "newData.hasChildren(['choice', 'at']) && newData.child('choice').isNumber() && newData.child('at').val() === now"
+            }
+          }
+        }
+      }
+    }
+  }
+}

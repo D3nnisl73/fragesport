@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Frågesport</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="phone">
+  <header>
+    <div class="brand">Fråge<b>sport</b></div>
+    <div class="row"><span class="chip hidden" id="meName"></span><span class="chip hidden" id="meScore"></span></div>
+  </header>
+
+  <!-- Ange kod -->
+  <section id="vCode" class="center hidden">
+    <div class="panel stack">
+      <h2>Gå med i spelet</h2>
+      <p class="muted">Skriv koden som visas på TV:n.</p>
+      <input id="codeInput" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="KOD" style="text-align:center;font-size:32px;letter-spacing:.3em;text-transform:uppercase">
+      <button id="codeBtn">Fortsätt</button>
+      <p id="codeErr" class="result-bad"></p>
+    </div>
+  </section>
+
+  <!-- Ange namn -->
+  <section id="vName" class="center hidden">
+    <div class="panel stack">
+      <h2>Vad heter du?</h2>
+      <p class="muted">Rum <b id="roomLbl"></b></p>
+      <input id="nameInput" maxlength="20" autocomplete="nickname" placeholder="Ditt namn">
+      <button id="nameBtn">Gå med</button>
+      <p id="nameErr" class="result-bad"></p>
+    </div>
+  </section>
+
+  <!-- Vänta / meddelanden -->
+  <section id="vMsg" class="center hidden">
+    <div id="msgIcon" class="huge">⏳</div>
+    <div id="msgTitle" class="big"></div>
+    <p id="msgText" class="muted"></p>
+  </section>
+
+  <!-- Fråga -->
+  <section id="vQ" class="hidden" style="flex:1;display:flex;flex-direction:column">
+    <div class="row" style="justify-content:space-between"><span class="muted" id="qNum"></span><span class="big" id="qLeft"></span></div>
+    <div class="timerbar"><div id="qBar"></div></div>
+    <p id="qText" style="font-size:18px;font-weight:700;margin:0 0 14px"></p>
+    <div class="answers" id="qAnswers"></div>
+  </section>
+</div>
+<script type="module" src="js/player.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "title": "Exempelquiz",
+  "questions": [
+    { "text": "Vilken är Sveriges största sjö?", "options": ["Vättern", "Vänern", "Mälaren", "Storsjön"], "correct": 1, "time": 20 },
+    { "text": "Hur många ben har en spindel?", "options": ["6", "8", "10", "12"], "correct": 1, "time": 15 },
+    { "text": "Vilket grundämne har kemiska tecknet Fe?", "options": ["Fluor", "Järn", "Bly", "Silver"], "correct": 1, "time": 20 },
+    { "text": "Solen är en stjärna.", "options": ["Sant", "Falskt"], "correct": 0, "time": 10 },
+    { "text": "Vilket år landade människan första gången på månen?", "options": ["1965", "1969", "1972", "1975"], "correct": 1, "time": 20 }
+  ]
+}

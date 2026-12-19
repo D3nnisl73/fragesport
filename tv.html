@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Frågesport – TV</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+</head>
+<body>
+<div class="tv">
+  <header>
+    <div class="brand" style="font-size:3vh">Fråge<b>sport</b> <span class="muted" id="title" style="font-weight:400"></span></div>
+    <div class="muted" id="hdrRight"></div>
+  </header>
+  <div class="main" id="main"></div>
+</div>
+<div class="overlay hidden" id="soundGate">
+  <div class="stack">
+    <div class="huge">🔊</div>
+    <button id="soundBtn" style="font-size:3vh;padding:2vh 4vh">Klicka för att aktivera ljud</button>
+    <p class="muted">Behövs bara om TV-vyn öppnats i en vanlig webbläsare.</p>
+  </div>
+</div>
+<script type="module" src="js/tv.js"></script>
+</body>
+</html>
