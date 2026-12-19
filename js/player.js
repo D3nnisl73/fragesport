@@ -3,7 +3,7 @@ import {
   $, esc, roomFromUrl, COLORS, SHAPES, ordinal
 } from "./common.js";
 
-let uid, code, me = null, state = null, myAnswerKey = null, tick = null, unsubs = [];
+let uid, code, me = null, state = null, myAnswerKey = null, tick = null, unsubs = [], localStart = {};
 
 const views = ["vCode", "vName", "vMsg", "vQ"];
 function show(id) { views.forEach(v => $("#" + v).classList.toggle("hidden", v !== id)); }
@@ -111,13 +111,24 @@ function renderQuestion() {
   box.className = "answers" + ((q.options || []).length <= 2 ? " two" : "");
   box.innerHTML = (q.options || []).map((o, i) =>
     `<button data-i="${i}" style="background:${COLORS[i]}"><span class="shape">${SHAPES[i]}</span>${esc(o)}</button>`).join("");
-  box.querySelectorAll("button").forEach(b => b.onclick = () => answer(+b.dataset.i, key, tag));
-  const end = state.startAt + state.duration * 1000;
+  // Både pointerup och click, så att tryck alltid registreras (iOS Safari).
+  box.querySelectorAll("button").forEach(b => {
+    const go = e => { e.preventDefault(); answer(+b.dataset.i, key, tag); };
+    b.addEventListener("pointerup", go);
+    b.addEventListener("click", go);
+  });
+  // Nedräkningen utgår från mobilens egen klocka när frågan dök upp, så att en
+  // felställd klocka aldrig låser knapparna. Servern avgör om svaret kom i tid.
+  if (localStart.tag !== tag) {
+    const skew = serverNow() - state.startAt;
+    localStart = { tag, at: Date.now() - (skew > 0 && skew < state.duration * 1000 ? skew : 0) };
+  }
+  const end = localStart.at + state.duration * 1000;
   const upd = () => {
-    const left = Math.max(0, end - serverNow());
+    const left = Math.max(0, end - Date.now());
     $("#qLeft").textContent = Math.ceil(left / 1000);
     $("#qBar").style.width = (left / (state.duration * 1000) * 100) + "%";
-    if (left <= 0) { clearInterval(tick); box.querySelectorAll("button").forEach(b => b.disabled = true); }
+    if (left <= 0) clearInterval(tick);
   };
   upd(); tick = setInterval(upd, 100);
 }
@@ -132,7 +143,8 @@ async function answer(choice, key, tag) {
     localStorage.setItem("quiz.ans", tag);
     render();
   } catch (e) {
-    msg("⌛", "Svaret kom inte fram", "Tiden kan ha tagit slut.");
+    myAnswerKey = null;
+    msg("⌛", "Svaret kom inte fram", "Tiden kan ha tagit slut. (" + (e.code || e.message) + ")");
   }
 }
 

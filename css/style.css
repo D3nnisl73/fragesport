@@ -60,6 +60,7 @@ button.danger { background: linear-gradient(180deg, #f0626a, var(--bad)); box-sh
 .huge { font-size: 64px; font-weight: 900; }
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; }
 .answers button {
+  touch-action: manipulation; -webkit-user-select: none; user-select: none;
   min-height: 120px; font-size: 20px; border-radius: 16px; box-shadow: none;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   text-align: center; padding: 12px; overflow-wrap: anywhere;
