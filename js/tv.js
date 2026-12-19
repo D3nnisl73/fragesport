@@ -145,7 +145,7 @@ function replayMedia() {
     if (!s.exists()) { destroyMedia(); useQ(false); ov.innerHTML = `<div class="center"><div class="huge">🏁</div><div class="big">Spelet ${esc(code)} finns inte (längre).</div></div>`; return; }
     $("#title").textContent = "· " + (s.val().title || "");
   });
-  onValue(ref(db, `rooms/${code}/players`), s => { players = s.val() || {}; if (!state || state.phase === "lobby") render(); else updateCounts(); });
+  onValue(ref(db, `rooms/${code}/players`), s => { players = s.val() || {}; if (!state || state.phase === "lobby") render(); else { updateCounts(); refreshBoard(); } });
   let lastReplay = 0;
   onValue(ref(db, `rooms/${code}/state`), s => {
     const prev = state; state = s.val();
@@ -159,6 +159,33 @@ function replayMedia() {
 })().catch(e => { useQ(false); ov.innerHTML = `<div class="center"><div class="big">⚠️ Kunde inte ansluta</div><p class="muted">${esc(e.message)}</p></div>`; });
 
 const isTL = () => state?.mode === "timeline";
+// Tidslinje: TV:n visar en sammanställning (spelare och årtal) i stället för bild/video
+document.head.insertAdjacentHTML("beforeend", `<style>
+#ms.away { position: fixed !important; left: -9999px; top: 0; width: 640px; height: 360px; }
+.tlb { display: flex; flex-direction: column; gap: 1.2vh; max-width: 150vh; width: 100%; margin: 0 auto; }
+.tlr { display: grid; grid-template-columns: 26vh 1fr 14vh; align-items: center; gap: 2vh; background: var(--panel2); border: 1px solid var(--line); border-radius: 1.6vh; padding: 1.2vh 2vh; }
+.tlr.on { border-color: var(--accent2); box-shadow: 0 0 0 .4vh var(--accent2) inset; }
+.tlr .n { font-size: 3.2vh; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tlr .y { display: flex; flex-wrap: wrap; gap: .8vh; }
+.tlr .y span { background: #0e1322; border: 1px solid var(--line); border-radius: 1vh; padding: .4vh 1.2vh; font-size: 2.8vh; font-weight: 800; color: var(--accent2); }
+.tlr .y span.new { background: var(--good); border-color: var(--good); color: #fff; }
+.tlr .s { font-size: 3vh; font-weight: 900; text-align: right; }
+.tlr .s small { font-size: 2.2vh; color: var(--muted); }
+</style>`);
+function tlBoard() {
+  const rv = state?.phase === "reveal" ? (state.reveal || {}) : {};
+  const act = isTurn() ? state.active : null;
+  const list = Object.entries(players).filter(([, p]) => p && p.name)
+    .map(([id, p]) => ({ id, ...p, tl: Array.isArray(p.tl) ? p.tl : [] }))
+    .sort((a, b) => b.tl.length - a.tl.length || (b.stars || 0) - (a.stars || 0) || a.name.localeCompare(b.name));
+  return `<div class="tlb">${list.map(p => {
+    const isNew = c => rv.year != null && c.y === rv.year && (rv.gotId ? p.id === rv.gotId : !!p.last?.correct);
+    return `<div class="tlr${p.id === act ? " on" : ""}"><div class="n">${p.id === act ? "🎯 " : ""}${esc(p.name)}</div>
+      <div class="y">${p.tl.map(c => `<span${isNew(c) ? ' class="new"' : ""}>${c.y}</span>`).join("")}</div>
+      <div class="s">${p.tl.length} kort${p.stars ? ` <small>${p.stars}⭐</small>` : ""}</div></div>`;
+  }).join("")}</div>`;
+}
+function refreshBoard() { const b = $("#tlb"); if (b && isTL()) b.innerHTML = tlBoard(); }
 const isTurn = () => isTL() && state.variant === "turn";
 const mk = () => "m" + state.qIndex; // mediarutan följer kortet, inte gissningssteget
 const unitTxt = r => isTL() ? `${r.score} kort${r.stars ? ` <small>${r.stars}⭐</small>` : ""}` : `${r.score} p`;
@@ -179,6 +206,7 @@ function render() {
   clearInterval(tick);
   if (ansUnsub) { ansUnsub(); ansUnsub = null; }
   const ph = state?.phase || "lobby";
+  ms.classList.toggle("away", isTL());
   $("#hdrRight").textContent = state?.qKey && ph !== "lobby" && ph !== "final" ? `${isTL() ? "Kort" : "Fråga"} ${state.qIndex + 1} / ${state.total}` : `Kod ${code}`;
   if (ph === "lobby") { destroyMedia(); return renderLobby(); }
   if (ph === "media") return renderMedia();
@@ -218,7 +246,9 @@ function renderMedia() {
   const q = state.question, m = mediaFor(q);
   qt.textContent = q.text;
   setMedia(m, true);
-  qb.innerHTML = `<div class="qmeta" style="justify-content:center;margin-top:2vh">${isTL() ? "Lyssna noga – sedan placerar ni kortet på mobilen" : "Svarsalternativen kommer efter klippet"}</div>`;
+  qb.innerHTML = isTL()
+    ? `<div class="qmeta" style="justify-content:center;margin-bottom:2vh">Lyssna noga – sedan placerar ni kortet på mobilen</div><div id="tlb">${tlBoard()}</div>`
+    : `<div class="qmeta" style="justify-content:center;margin-top:2vh">Svarsalternativen kommer efter klippet</div>`;
 }
 
 function optsHtml(q, reveal) {
@@ -247,7 +277,7 @@ function renderQuestion() {
     <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" stroke="#2a3450" stroke-width="10" fill="none"/>
     <circle id="arc" cx="50" cy="50" r="44" stroke="url(#g)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="0"/>
     <defs><linearGradient id="g"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#7c5cff"/></linearGradient></defs></svg><div class="n" id="secs"></div></div>
-    <div style="text-align:right"><div style="font-size:5vh;font-weight:900;color:var(--text)" id="ansN">0</div><div>svar</div></div></div>` + (isTurn() ? turnHtml() : isTL() ? tlHint(q) : optsHtml(q, false));
+    <div style="text-align:right"><div style="font-size:5vh;font-weight:900;color:var(--text)" id="ansN">0</div><div>svar</div></div></div>` + (isTurn() ? turnHtml() + `<div id="tlb">${tlBoard()}</div>` : isTL() ? `<div id="tlb">${tlBoard()}</div>` : optsHtml(q, false));
   ansUnsub = onValue(ref(db, `rooms/${code}/answers/${state.qKey}`), s => {
     answered = s.size;
     if (isTurn()) { const v = Object.values(s.val() || {}); const b = $("#bidN"); if (b) b.textContent = v.filter(x => x && x.choice === -1).length; }
@@ -269,11 +299,10 @@ function stripHtml(list, slot, hiYear) {
   return `<div class="tvstrip">${h}</div>`;
 }
 function turnHtml() {
-  const aTl = Array.isArray(state.activeTl) ? state.activeTl : [];
   const who = state.step === "steal"
     ? `🙋 <b>${esc(state.stealerName)}</b> gissar på ${esc(state.activeName)}s tidslinje`
     : `🎯 <b>${esc(state.activeName)}</b>s tur <span class="muted" style="font-size:2.6vh">· 🙋 <span id="bidN">0</span> vill gissa</span>`;
-  return `<div style="text-align:center;font-size:4vh;margin-bottom:1.5vh">${who}</div>${stripHtml(aTl, state.step === "steal" ? state.activeSlot : null)}`;
+  return `<div style="text-align:center;font-size:4vh;margin-bottom:1.5vh">${who}</div>`;
 }
 function tlHint(q) {
   const bonus = q.options ? `<div class="muted" style="text-align:center;font-size:2.8vh;margin-top:1.5vh">⭐ Bonus: ${q.options.map(o => esc(o)).join(" · ")}</div>` : "";
@@ -293,23 +322,23 @@ function renderReveal() {
     const r = state.reveal || {};
     const res = r.how === "steal" ? `🙋 ${esc(r.got)} tog kortet!` : r.how === "active" ? `✅ ${esc(r.got)} placerade rätt` : `❌ Ingen fick kortet`;
     qb.innerHTML = `<div style="text-align:center;margin:1vh 0">
-      <div style="font-size:12vh;font-weight:900;line-height:1;background:linear-gradient(90deg,#22d3ee,#7c5cff);-webkit-background-clip:text;background-clip:text;color:transparent">${r.year ?? ""}</div>
+      <div style="font-size:9vh;font-weight:900;line-height:1;background:linear-gradient(90deg,#22d3ee,#7c5cff);-webkit-background-clip:text;background-clip:text;color:transparent">${r.year ?? ""}</div>
       ${r.title && r.title !== q.text ? `<div style="font-size:4.5vh;font-weight:800">${esc(r.title)}${r.sub ? ` <span class="muted" style="font-size:3vh">– ${esc(r.sub)}</span>` : ""}</div>` : ""}
       <div style="font-size:4vh;font-weight:800;margin-top:1vh">${res}</div>
       ${state.winner ? `<div style="font-size:4vh;font-weight:900;margin-top:1vh">🏁 ${esc(state.winner)} har ${state.target} kort!</div>` : ""}
-    </div>`;
+    </div><div id="tlb">${tlBoard()}</div>`;
     return;
   }
   if (isTL()) {
     const r = state.reveal || {};
     qb.innerHTML = `<div style="text-align:center;margin:1vh 0">
-      <div style="font-size:14vh;font-weight:900;line-height:1;background:linear-gradient(90deg,#22d3ee,#7c5cff);-webkit-background-clip:text;background-clip:text;color:transparent">${r.year ?? ""}</div>
+      <div style="font-size:9vh;font-weight:900;line-height:1;background:linear-gradient(90deg,#22d3ee,#7c5cff);-webkit-background-clip:text;background-clip:text;color:transparent">${r.year ?? ""}</div>
       ${r.title && r.title !== q.text ? `<div style="font-size:5vh;font-weight:800">${esc(r.title)}</div>` : ""}
       ${r.sub ? `<div class="muted" style="font-size:3.2vh">${esc(r.sub)}</div>` : ""}
       ${r.answer && r.answer !== r.title ? `<div style="font-size:3vh;margin-top:1vh">⭐ ${esc(r.answer)}</div>` : ""}
       <div class="muted" style="font-size:2.8vh;margin-top:1.5vh">${state.okCount ?? 0} av ${state.answered ?? 0} placerade rätt</div>
       ${state.winner ? `<div style="font-size:4.5vh;font-weight:900;margin-top:1.5vh">🏁 ${esc(state.winner)} har ${state.target} kort!</div>` : ""}
-    </div>`;
+    </div><div id="tlb">${tlBoard()}</div>`;
     return;
   }
   qb.innerHTML = `<div class="qmeta" style="justify-content:center;margin:2vh 0">${state.answered ?? 0} av ${playerList().length} svarade</div>` + optsHtml(q, true);
