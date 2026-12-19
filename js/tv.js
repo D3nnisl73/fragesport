@@ -107,6 +107,8 @@ function replayMedia() {
 })().catch(e => { useQ(false); ov.innerHTML = `<div class="center"><div class="big">⚠️ Kunde inte ansluta</div><p class="muted">${esc(e.message)}</p></div>`; });
 
 const isTL = () => state?.mode === "timeline";
+const isTurn = () => isTL() && state.variant === "turn";
+const mk = () => "m" + state.qIndex; // mediarutan följer kortet, inte gissningssteget
 const unitTxt = r => isTL() ? `${r.score} kort${r.stars ? ` <small>${r.stars}⭐</small>` : ""}` : `${r.score} p`;
 const playerList = () => Object.values(players).filter(p => p && p.name);
 
@@ -117,7 +119,7 @@ const qv = $("#qv"), ov = $("#ov"), qt = $("#qt"), ms = $("#ms"), qb = $("#qb");
 function useQ(on) { qv.classList.toggle("hidden", !on); ov.classList.toggle("hidden", on); }
 function setMedia(m, show) {
   if (!m || !show) { destroyMedia(); return; }
-  const el = ensureMedia(m, state.qKey);
+  const el = ensureMedia(m, mk());
   if (el.parentNode !== ms) ms.append(el);
 }
 
@@ -180,9 +182,9 @@ function renderQuestion() {
   useQ(true);
   const q = state.question, m = mediaFor(q);
   qt.textContent = q.text;
-  setMedia(m, m && (m.when === "during" || m.type === "image" || media.key === state.qKey));
+  setMedia(m, m && (m.when === "during" || m.type === "image" || media.key === mk()));
   // Klipp som visades före frågan pausas när svarstiden börjar (värden kan spela det igen)
-  if (m && m.when === "before" && media.key === state.qKey && (state.replay || 0) === media.replayAtQ && pausedFor !== state.qKey) {
+  if (m && m.when === "before" && media.key === mk() && (state.replay || 0) === media.replayAtQ && pausedFor !== state.qKey) {
     pausedFor = state.qKey;
     try { media.yt?.pauseVideo(); } catch { /* */ }
     try { media.av?.pause(); } catch { /* */ }
@@ -191,8 +193,12 @@ function renderQuestion() {
     <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" stroke="#2a3450" stroke-width="10" fill="none"/>
     <circle id="arc" cx="50" cy="50" r="44" stroke="url(#g)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="0"/>
     <defs><linearGradient id="g"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#7c5cff"/></linearGradient></defs></svg><div class="n" id="secs"></div></div>
-    <div style="text-align:right"><div style="font-size:5vh;font-weight:900;color:var(--text)" id="ansN">0</div><div>svar</div></div></div>` + (isTL() ? tlHint(q) : optsHtml(q, false));
-  ansUnsub = onValue(ref(db, `rooms/${code}/answers/${state.qKey}`), s => { answered = s.size; updateCounts(); });
+    <div style="text-align:right"><div style="font-size:5vh;font-weight:900;color:var(--text)" id="ansN">0</div><div>svar</div></div></div>` + (isTurn() ? turnHtml() : isTL() ? tlHint(q) : optsHtml(q, false));
+  ansUnsub = onValue(ref(db, `rooms/${code}/answers/${state.qKey}`), s => {
+    answered = s.size;
+    if (isTurn()) { const v = Object.values(s.val() || {}); const b = $("#bidN"); if (b) b.textContent = v.filter(x => x && x.choice === -1).length; }
+    updateCounts();
+  });
   const end = state.startAt + state.duration * 1000, total = state.duration * 1000;
   const upd = () => {
     const left = Math.max(0, end - serverNow());
@@ -201,6 +207,19 @@ function renderQuestion() {
     a.setAttribute("stroke-dashoffset", String(276.5 * (1 - left / total)));
   };
   upd(); tick = setInterval(upd, 100);
+}
+function stripHtml(list, slot, hiYear) {
+  const gapEl = k => k === slot ? `<div class="tgap on">📍</div>` : `<div class="tgap"></div>`;
+  let h = gapEl(0);
+  list.forEach((c, k) => { h += `<div class="tvcard${c.y === hiYear ? " hi" : ""}"><b>${c.y}</b><span>${esc(c.t)}</span></div>${gapEl(k + 1)}`; });
+  return `<div class="tvstrip">${h}</div>`;
+}
+function turnHtml() {
+  const aTl = Array.isArray(state.activeTl) ? state.activeTl : [];
+  const who = state.step === "steal"
+    ? `🙋 <b>${esc(state.stealerName)}</b> gissar på ${esc(state.activeName)}s tidslinje`
+    : `🎯 <b>${esc(state.activeName)}</b>s tur <span class="muted" style="font-size:2.6vh">· 🙋 <span id="bidN">0</span> vill gissa</span>`;
+  return `<div style="text-align:center;font-size:4vh;margin-bottom:1.5vh">${who}</div>${stripHtml(aTl, state.step === "steal" ? state.activeSlot : null)}`;
 }
 function tlHint(q) {
   const bonus = q.options ? `<div class="muted" style="text-align:center;font-size:2.8vh;margin-top:1.5vh">⭐ Bonus: ${q.options.map(o => esc(o)).join(" · ")}</div>` : "";
@@ -214,8 +233,19 @@ function renderReveal() {
   useQ(true);
   const q = state.question, m = mediaFor(q);
   qt.textContent = q.text;
-  if (m && media.key === state.qKey && media.el) media.el.querySelectorAll(".cover").forEach(c => c.remove());
+  if (m && media.key === mk() && media.el) media.el.querySelectorAll(".cover").forEach(c => c.remove());
   else destroyMedia();
+  if (isTurn()) {
+    const r = state.reveal || {};
+    const res = r.how === "steal" ? `🙋 ${esc(r.got)} tog kortet!` : r.how === "active" ? `✅ ${esc(r.got)} placerade rätt` : `❌ Ingen fick kortet`;
+    qb.innerHTML = `<div style="text-align:center;margin:1vh 0">
+      <div style="font-size:12vh;font-weight:900;line-height:1;background:linear-gradient(90deg,#22d3ee,#7c5cff);-webkit-background-clip:text;background-clip:text;color:transparent">${r.year ?? ""}</div>
+      ${r.title && r.title !== q.text ? `<div style="font-size:4.5vh;font-weight:800">${esc(r.title)}${r.sub ? ` <span class="muted" style="font-size:3vh">– ${esc(r.sub)}</span>` : ""}</div>` : ""}
+      <div style="font-size:4vh;font-weight:800;margin-top:1vh">${res}</div>
+      ${state.winner ? `<div style="font-size:4vh;font-weight:900;margin-top:1vh">🏁 ${esc(state.winner)} har ${state.target} kort!</div>` : ""}
+    </div>`;
+    return;
+  }
   if (isTL()) {
     const r = state.reveal || {};
     qb.innerHTML = `<div style="text-align:center;margin:1vh 0">
