@@ -7,10 +7,60 @@ let media = { key: null, el: null, yt: null, av: null, replayAtQ: 0 };
 // ---------- Ljudspärr (webbläsare kräver ett klick för ljud) ----------
 let gateResolve = null;
 function needSound(retry) {
+  soundOk = false;
   $("#soundGate").classList.remove("hidden");
   gateResolve = retry;
 }
-$("#soundBtn").onclick = () => { $("#soundGate").classList.add("hidden"); const r = gateResolve; gateResolve = null; r && r(); };
+$("#soundBtn").onclick = () => unlockSound();
+
+// Ljudkontroll: provar tyst ljud direkt. Är ljud spärrat visas en tydlig uppmaning redan i lobbyn,
+// och ett klick eller en knapptryckning (även fjärrkontrollens OK) var som helst låser upp det.
+function silentUrl() {
+  const n = 800, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + n, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
+  v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, "data"); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
+const SILENT = silentUrl();
+let soundOk = null, actx = null;
+function beep() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = 660; g.gain.setValueAtTime(0.25, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.6);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.6);
+  } catch { /* ignorera */ }
+}
+function setSound(ok) {
+  if (soundOk === ok) return;
+  soundOk = ok;
+  if (code && state?.phase === "lobby") render();
+}
+function probeSound() {
+  try { const a = new Audio(SILENT); a.play().then(() => setSound(true), () => setSound(false)); } catch { setSound(false); }
+}
+function unlockSound(e) {
+  if (e?.target?.id === "beepBtn") return;
+  const wasOff = soundOk !== true;
+  try { new Audio(SILENT).play().catch(() => {}); } catch { /* ignorera */ }
+  if (wasOff && e) beep();
+  $("#soundGate").classList.add("hidden");
+  const r = gateResolve; gateResolve = null; r && r();
+  try { media.yt?.unMute?.(); } catch { /* ignorera */ }
+  setSound(true);
+}
+document.addEventListener("pointerdown", unlockSound, true);
+document.addEventListener("keydown", unlockSound, true);
+probeSound();
+function soundBox() {
+  if (soundOk === false) return `<div class="soundwarn">🔇 <b>Ljudet är avstängt</b> i den här webbläsaren.<br>Klicka en gång var som helst på TV-bilden (eller tryck OK på fjärrkontrollen) innan ni börjar.</div>`;
+  if (soundOk === true) return `<div class="muted" style="font-size:2.4vh;margin-top:2vh">🔊 Ljudet är på · <button class="ghost" id="beepBtn" style="font-size:2vh;padding:.6vh 1.6vh">Testa ljudet</button></div>`;
+  return "";
+}
 
 // ---------- YouTube ----------
 let ytReady;
@@ -62,7 +112,9 @@ function ensureMedia(m, key) {
 }
 function checkYtPlaying(key) {
   if (media.key !== key || !media.yt?.getPlayerState) return;
-  if (media.yt.getPlayerState() !== 1) needSound(() => media.yt?.playVideo());
+  // YouTube startar ofta tyst (mutad) när webbläsaren inte tillåter ljud – då behövs ett klick
+  let muted = false; try { muted = media.yt.isMuted(); } catch { /* ignorera */ }
+  if (media.yt.getPlayerState() !== 1 || muted) needSound(() => { try { media.yt?.unMute(); media.yt?.setVolume(100); media.yt?.playVideo(); } catch { /* ignorera */ } });
 }
 function playAv() {
   const m = state?.question?.media; const av = media.av; if (!av) return;
@@ -149,8 +201,10 @@ function renderLobby() {
       <div class="code">${esc(code)}</div>
       <div class="muted" style="font-size:2.6vh;margin-top:3vh">${playerList().length} spelare anslutna</div>
       <div class="names">${names}</div>
+      ${soundBox()}
       ${isTL() ? `<div class="muted" style="font-size:2.6vh;margin-top:3vh">⏳ Tidslinje – placera varje kort i rätt ordning efter årtal. Först till ${state.target} kort vinner!</div>` : ""}
     </div></div>`;
+  const b = $("#beepBtn"); if (b) b.onclick = beep;
 }
 
 function mediaFor(q) {
