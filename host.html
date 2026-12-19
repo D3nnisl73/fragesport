@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0f1a">
 <meta name="robots" content="noindex">
 <title>Frågesport – värd</title>
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 </head>
 <body>
@@ -35,6 +35,10 @@
     <h2>1. Välj spel</h2>
     <div class="stack" style="gap:8px">
       <div class="muted small">⏳ Tidslinje – alla placerar korten efter årtal på mobilen, först till 10 kort vinner</div>
+      <select id="tlVariant">
+        <option value="all">Alla samtidigt – var och en på sin egen tidslinje</option>
+        <option value="turn">En i taget – de andra kan trycka 🙋 och gissa</option>
+      </select>
       <button class="ghost" data-deck="spel/tidslinje-ljud.json">🔊 Ljud (som Sounder)</button>
       <button class="ghost" data-deck="spel/tidslinje-musik.json">🎵 Låtar (som Hitster)</button>
       <button class="ghost" data-deck="spel/tidslinje-handelser.json">📅 Händelser (som När då då)</button>
@@ -94,6 +98,6 @@
     <button class="danger" id="endBtn">Avsluta och ta bort spelet</button>
   </section>
 </div>
-<script type="module" src="js/host.js?v=3"></script>
+<script type="module" src="js/host.js?v=4"></script>
 </body>
 </html>

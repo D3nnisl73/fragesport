@@ -143,3 +143,11 @@ code { background: #0e1322; border: 1px solid var(--line); border-radius: 8px; p
 .tl #tlSend { margin-top: 8px; padding: 16px; font-size: 18px; }
 .tl #tlSend:disabled { opacity: .4; }
 .tlist { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; text-align: left; max-height: 45vh; overflow-y: auto; }
+/* Tidslinje (TV, en i taget) */
+.tvstrip { display: flex; align-items: stretch; justify-content: center; gap: .6vh; flex-wrap: wrap; margin: 1vh auto; max-width: 96vw; }
+.tvcard { background: var(--panel2); border: 1px solid var(--line); border-radius: 1.4vh; padding: 1vh 1.6vh; min-width: 12vh; max-width: 22vh; text-align: center; }
+.tvcard b { display: block; font-size: 3.6vh; color: var(--accent2); }
+.tvcard span { display: block; font-size: 1.8vh; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvcard.hi { border-color: var(--good); box-shadow: 0 0 0 .4vh var(--good) inset; }
+.tgap { width: .8vh; border-radius: 1vh; }
+.tgap.on { width: auto; padding: 0 1vh; display: grid; place-items: center; font-size: 4vh; background: rgba(34,211,238,.2); border: .3vh solid var(--accent2); }
