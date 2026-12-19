@@ -1,0 +1,337 @@
+=====FIL: js/player.js eb76585994ec=====
+import {
+  db, ref, onValue, set, get, serverTimestamp, signIn, serverNow,
+  $, esc, roomFromUrl, COLORS, SHAPES, ordinal
+} from "./common.js";
+
+let uid, code, me = null, state = null, myAnswerKey = null, tick = null, unsubs = [], localStart = {};
+
+const views = ["vCode", "vName", "vMsg", "vQ"];
+function show(id) { views.forEach(v => $("#" + v).classList.toggle("hidden", v !== id)); }
+function msg(icon, title, text = "") {
+  $("#msgIcon").textContent = icon; $("#msgTitle").textContent = title; $("#msgText").textContent = text; show("vMsg");
+}
+
+async function start() {
+  msg("⏳", "Ansluter…");
+  try { uid = (await signIn()).uid; }
+  catch (e) { msg("⚠️", "Kunde inte ansluta", e.message); return; }
+  code = roomFromUrl() || localStorage.getItem("quiz.room");
+  if (code) checkRoom(code); else show("vCode");
+}
+
+async function checkRoom(c) {
+  const meta = await get(ref(db, `rooms/${c}/meta`)).catch(() => null);
+  if (!meta || !meta.exists()) {
+    localStorage.removeItem("quiz.room");
+    show("vCode"); $("#codeErr").textContent = c && roomFromUrl() ? `Hittar inget spel med koden ${c}.` : "";
+    return;
+  }
+  code = c;
+  history.replaceState(null, "", "?r=" + c);
+  const p = await get(ref(db, `rooms/${c}/players/${uid}/name`));
+  if (p.exists()) return enter();
+  $("#roomLbl").textContent = c;
+  $("#nameInput").value = localStorage.getItem("quiz.name") || "";
+  show("vName");
+}
+
+$("#codeBtn").onclick = () => {
+  const c = $("#codeInput").value.toUpperCase().replace(/[^A-Z]/g, "");
+  if (c.length !== 4) { $("#codeErr").textContent = "Koden har fyra bokstäver."; return; }
+  $("#codeErr").textContent = "";
+  checkRoom(c).then(() => { if (!$("#vCode").classList.contains("hidden")) $("#codeErr").textContent = `Hittar inget spel med koden ${c}.`; });
+};
+$("#codeInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#codeBtn").click(); });
+
+$("#nameBtn").onclick = async () => {
+  const name = $("#nameInput").value.trim().replace(/\s+/g, " ").slice(0, 20);
+  if (!name) { $("#nameErr").textContent = "Skriv ett namn."; return; }
+  try {
+    await set(ref(db, `rooms/${code}/players/${uid}/name`), name);
+    localStorage.setItem("quiz.name", name);
+    enter();
+  } catch (e) { $("#nameErr").textContent = "Kunde inte gå med: " + e.message; }
+};
+$("#nameInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#nameBtn").click(); });
+
+function enter() {
+  localStorage.setItem("quiz.room", code);
+  unsubs.forEach(u => u()); unsubs = [];
+  unsubs.push(onValue(ref(db, `rooms/${code}/players/${uid}`), s => {
+    if (!s.exists()) {
+      if (me) { me = null; msg("🚪", "Du är inte med i spelet längre", "Värden har tagit bort dig eller avslutat spelet."); localStorage.removeItem("quiz.room"); unsubs.forEach(u => u()); }
+      return;
+    }
+    me = s.val();
+    $("#meName").textContent = me.name; $("#meName").classList.remove("hidden");
+    $("#meScore").textContent = (me.score || 0) + " p"; $("#meScore").classList.remove("hidden");
+    render();
+  }));
+  unsubs.push(onValue(ref(db, `rooms/${code}/state`), s => { state = s.val() || { phase: "lobby" }; render(); }));
+  unsubs.push(onValue(ref(db, `rooms/${code}/meta`), s => {
+    if (!s.exists()) { msg("🏁", "Spelet är avslutat", "Tack för att du var med!"); localStorage.removeItem("quiz.room"); unsubs.forEach(u => u()); }
+  }));
+}
+
+function render() {
+  if (!me || !state) return;
+  clearInterval(tick);
+  const ph = state.phase;
+  if (ph === "lobby") return msg("🎉", `Välkommen ${me.name}!`, "Titta på TV:n. Spelet startar snart.");
+  if (ph === "media") return msg("📺", "Titta och lyssna på TV:n", `Fråga ${state.qIndex + 1} av ${state.total}`);
+  if (ph === "question") return renderQuestion();
+  if (ph === "reveal") {
+    const l = me.last || {};
+    if (l.q !== state.qKey) return msg("⌛", "Tiden är ute", "Du hann inte svara.");
+    return l.correct
+      ? msg("✅", `Rätt! +${l.points}`, l.streak > 1 ? `${l.streak} rätt i rad 🔥` : "")
+      : msg("❌", "Fel svar", "Rätt svar var: " + (state.question?.options?.[state.correct] ?? ""));
+  }
+  if (ph === "leaderboard") {
+    const l = me.last || {};
+    return msg("🏆", `Du ligger ${ordinal(l.rank || "-")}`, `${me.score || 0} poäng`);
+  }
+  if (ph === "final") {
+    const r = (me.last || {}).rank;
+    const icon = r === 1 ? "🥇" : r === 2 ? "🥈" : r === 3 ? "🥉" : "🎊";
+    return msg(icon, r ? `Du kom ${ordinal(r)}!` : "Spelet är slut", `${me.score || 0} poäng`);
+  }
+}
+
+function renderQuestion() {
+  const key = state.qKey;
+  const tag = `${code}:${key}:${state.startAt}`;
+  const answered = myAnswerKey === tag || localStorage.getItem("quiz.ans") === tag;
+  if (answered) return msg("📨", "Svar skickat", "Vänta på att tiden går ut…");
+  show("vQ");
+  const q = state.question || {};
+  $("#qNum").textContent = `Fråga ${state.qIndex + 1} av ${state.total}`;
+  $("#qText").textContent = q.text || "";
+  const box = $("#qAnswers");
+  box.className = "answers" + ((q.options || []).length <= 2 ? " two" : "");
+  box.innerHTML = (q.options || []).map((o, i) =>
+    `<button data-i="${i}" style="background:${COLORS[i]}"><span class="shape">${SHAPES[i]}</span>${esc(o)}</button>`).join("");
+  // Både pointerup och click, så att tryck alltid registreras (iOS Safari).
+  box.querySelectorAll("button").forEach(b => {
+    const go = e => { e.preventDefault(); answer(+b.dataset.i, key, tag); };
+    b.addEventListener("pointerup", go);
+    b.addEventListener("click", go);
+  });
+  // Nedräkningen utgår från mobilens egen klocka när frågan dök upp, så att en
+  // felställd klocka aldrig låser knapparna. Servern avgör om svaret kom i tid.
+  if (localStart.tag !== tag) {
+    const skew = serverNow() - state.startAt;
+    localStart = { tag, at: Date.now() - (skew > 0 && skew < state.duration * 1000 ? skew : 0) };
+  }
+  const end = localStart.at + state.duration * 1000;
+  const upd = () => {
+    const left = Math.max(0, end - Date.now());
+    $("#qLeft").textContent = Math.ceil(left / 1000);
+    $("#qBar").style.width = (left / (state.duration * 1000) * 100) + "%";
+    if (left <= 0) clearInterval(tick);
+  };
+  upd(); tick = setInterval(upd, 100);
+}
+
+async function answer(choice, key, tag) {
+  if (myAnswerKey === tag) return;
+  myAnswerKey = tag;
+  $("#qAnswers").querySelectorAll("button").forEach(b => b.disabled = true);
+  if (navigator.vibrate) navigator.vibrate(30);
+  try {
+    await set(ref(db, `rooms/${code}/answers/${key}/${uid}`), { choice, at: serverTimestamp() });
+    localStorage.setItem("quiz.ans", tag);
+    render();
+  } catch (e) {
+    myAnswerKey = null;
+    msg("⌛", "Svaret kom inte fram", "Tiden kan ha tagit slut. (" + (e.code || e.message) + ")");
+  }
+}
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+start();
+=====FIL: index.html 8b17997f4460=====
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Frågesport</title>
+<link rel="stylesheet" href="css/style.css?v=2">
+</head>
+<body>
+<div class="phone">
+  <header>
+    <div class="brand">Fråge<b>sport</b></div>
+    <div class="row"><span class="chip hidden" id="meName"></span><span class="chip hidden" id="meScore"></span></div>
+  </header>
+
+  <!-- Ange kod -->
+  <section id="vCode" class="center hidden">
+    <div class="panel stack">
+      <h2>Gå med i spelet</h2>
+      <p class="muted">Skriv koden som visas på TV:n.</p>
+      <input id="codeInput" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="KOD" style="text-align:center;font-size:32px;letter-spacing:.3em;text-transform:uppercase">
+      <button id="codeBtn">Fortsätt</button>
+      <p id="codeErr" class="result-bad"></p>
+    </div>
+  </section>
+
+  <!-- Ange namn -->
+  <section id="vName" class="center hidden">
+    <div class="panel stack">
+      <h2>Vad heter du?</h2>
+      <p class="muted">Rum <b id="roomLbl"></b></p>
+      <input id="nameInput" maxlength="20" autocomplete="nickname" placeholder="Ditt namn">
+      <button id="nameBtn">Gå med</button>
+      <p id="nameErr" class="result-bad"></p>
+    </div>
+  </section>
+
+  <!-- Vänta / meddelanden -->
+  <section id="vMsg" class="center hidden">
+    <div id="msgIcon" class="huge">⏳</div>
+    <div id="msgTitle" class="big"></div>
+    <p id="msgText" class="muted"></p>
+  </section>
+
+  <!-- Fråga -->
+  <section id="vQ" class="hidden" style="flex:1;display:flex;flex-direction:column">
+    <div class="row" style="justify-content:space-between"><span class="muted" id="qNum"></span><span class="big" id="qLeft"></span></div>
+    <div class="timerbar"><div id="qBar"></div></div>
+    <p id="qText" style="font-size:18px;font-weight:700;margin:0 0 14px"></p>
+    <div class="answers" id="qAnswers"></div>
+  </section>
+</div>
+<script type="module" src="js/player.js?v=2"></script>
+</body>
+</html>
+=====FIL: css/style.css f74b69c4c4dd=====
+:root {
+  --bg: #0b0f1a;
+  --panel: #141a2a;
+  --panel2: #1b2338;
+  --line: #2a3450;
+  --text: #eef2ff;
+  --muted: #8b96b5;
+  --accent: #7c5cff;
+  --accent2: #22d3ee;
+  --good: #2fb36b;
+  --bad: #e5484d;
+  --radius: 18px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: radial-gradient(1200px 700px at 15% -10%, #23185a 0%, transparent 60%),
+              radial-gradient(900px 600px at 110% 110%, #08374a 0%, transparent 55%), var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { margin: 0 0 .5em; line-height: 1.15; }
+.muted { color: var(--muted); }
+.hidden { display: none !important; }
+.panel {
+  background: linear-gradient(180deg, var(--panel2), var(--panel));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.35);
+}
+.brand { font-weight: 800; letter-spacing: .02em; }
+.brand b { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+input, textarea, select {
+  width: 100%; font: inherit; color: var(--text);
+  background: #0e1322; border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px 16px; outline: none;
+}
+input:focus, textarea:focus { border-color: var(--accent); }
+button {
+  font: inherit; font-weight: 700; color: #fff; cursor: pointer;
+  background: linear-gradient(180deg, #8a6dff, var(--accent));
+  border: 0; border-radius: 12px; padding: 14px 18px;
+  box-shadow: 0 6px 18px rgba(124,92,255,.35);
+}
+button:disabled { opacity: .45; cursor: default; }
+button.ghost { background: transparent; border: 1px solid var(--line); box-shadow: none; color: var(--text); }
+button.danger { background: linear-gradient(180deg, #f0626a, var(--bad)); box-shadow: none; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.stack > * + * { margin-top: 12px; }
+
+/* ---------- Mobil (spelare) ---------- */
+.phone { max-width: 520px; margin: 0 auto; min-height: 100%; padding: 18px 16px 30px; display: flex; flex-direction: column; }
+.phone header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.chip { background: #0e1322; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+.center { flex: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+.big { font-size: 28px; font-weight: 800; }
+.huge { font-size: 64px; font-weight: 900; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; }
+.answers button {
+  touch-action: manipulation; -webkit-user-select: none; user-select: none;
+  min-height: 120px; font-size: 20px; border-radius: 16px; box-shadow: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  text-align: center; padding: 12px; overflow-wrap: anywhere;
+}
+.answers button .shape { font-size: 34px; opacity: .9; }
+.answers.two { grid-template-columns: 1fr; }
+.timerbar { height: 8px; border-radius: 99px; background: #0e1322; overflow: hidden; margin: 6px 0 14px; }
+.timerbar > div { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); width: 100%; }
+.result-good { color: var(--good); }
+.result-bad { color: var(--bad); }
+
+/* ---------- TV ---------- */
+.tv { height: 100vh; overflow: hidden; padding: 3vh 4vw; display: flex; flex-direction: column; }
+.tv header { display: flex; justify-content: space-between; align-items: center; font-size: 2.2vh; margin-bottom: 2vh; }
+.tv .main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.lobby { display: grid; grid-template-columns: auto 1fr; gap: 4vw; align-items: center; flex: 1; }
+.qrbox { background: #fff; border-radius: 24px; padding: 2vh; width: 42vh; height: 42vh; }
+.qrbox svg { width: 100%; height: 100%; display: block; }
+.code { font-size: 12vh; font-weight: 900; letter-spacing: .12em; line-height: 1; }
+.names { display: flex; flex-wrap: wrap; gap: 1vh; margin-top: 3vh; }
+.names span { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 1vh 2vh; font-size: 2.6vh; animation: pop .35s ease; }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.qtext { font-size: 5.4vh; font-weight: 800; text-align: center; margin: 1vh 0 3vh; }
+.qmeta { display: flex; justify-content: space-between; align-items: center; font-size: 2.6vh; color: var(--muted); }
+.ring { width: 12vh; height: 12vh; position: relative; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring .n { position: absolute; inset: 0; display: grid; place-items: center; font-size: 5vh; font-weight: 900; }
+.mediawrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; margin-bottom: 2vh; position: relative; }
+.mediawrap img, .mediawrap video { max-width: 100%; max-height: 100%; border-radius: 18px; }
+.ytbox { width: 100%; height: 100%; max-width: 160vh; aspect-ratio: 16/9; position: relative; border-radius: 18px; overflow: hidden; }
+.ytbox iframe, .ytbox > div { width: 100%; height: 100%; border: 0; }
+.cover { position: absolute; inset: 0; display: grid; place-items: center; font-size: 20vh;
+  background: radial-gradient(circle at 50% 40%, #2b1f6e, #0b0f1a 70%); }
+.cover span { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.12); } }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 2vh; }
+.opt { border-radius: 18px; padding: 3vh 3vh; font-size: 3.8vh; font-weight: 800; display: flex; align-items: center; gap: 2vh; position: relative; overflow: hidden; transition: opacity .3s, transform .3s; }
+.opt .shape { font-size: 4.4vh; }
+.opt .cnt { margin-left: auto; font-size: 3.4vh; opacity: .95; }
+.opt.dim { opacity: .25; }
+.opt.win { transform: scale(1.03); box-shadow: 0 0 0 .6vh #fff inset; }
+.board { max-width: 120vh; width: 100%; margin: 0 auto; }
+.board .item { display: flex; align-items: center; gap: 2vh; background: var(--panel2); border: 1px solid var(--line); border-radius: 16px; padding: 2vh 3vh; font-size: 3.6vh; margin-bottom: 1.4vh; }
+.board .pos { width: 6vh; font-weight: 900; color: var(--muted); }
+.board .nm { flex: 1; font-weight: 700; }
+.board .sc { font-weight: 900; }
+.board .dl { color: var(--good); font-size: 2.6vh; width: 12vh; text-align: right; }
+.podium { display: flex; justify-content: center; align-items: flex-end; gap: 3vw; flex: 1; padding-bottom: 4vh; }
+.podium .p { width: 26vh; text-align: center; }
+.podium .blk { border-radius: 18px 18px 0 0; display: grid; place-items: center; font-size: 8vh; font-weight: 900; }
+.podium .nm { font-size: 4vh; font-weight: 800; margin-bottom: 1vh; }
+.podium .sc { font-size: 3vh; color: var(--muted); margin-bottom: 1vh; }
+.overlay { position: fixed; inset: 0; background: rgba(5,8,15,.86); display: grid; place-items: center; z-index: 10; text-align: center; }
+
+/* ---------- Värd ---------- */
+.host { max-width: 760px; margin: 0 auto; padding: 18px 16px 40px; }
+.host .players { display: flex; flex-wrap: wrap; gap: 8px; }
+.host .players .chip button { padding: 0 0 0 8px; background: none; box-shadow: none; color: var(--muted); font-weight: 400; }
+.host table { width: 100%; border-collapse: collapse; }
+.host td { padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.small { font-size: 14px; }
+code { background: #0e1322; border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; font-size: 13px; word-break: break-all; }
