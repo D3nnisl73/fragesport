@@ -17,6 +17,7 @@ function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.fl
 function lobbyState() {
   const st = { phase: "lobby", total: total(), title: quiz.title };
   if (isTL()) { st.mode = "timeline"; st.target = quiz.target; st.variant = quiz.variant || "all"; }
+  st.auto = !!quiz.auto;
   return st;
 }
 
@@ -126,6 +127,7 @@ $("#createBtn").onclick = async () => {
         quiz.variant = $("#tlVariant")?.value === "turn" ? "turn" : "all";
         quiz.turnOrder = []; quiz.turnPos = -1; quiz.lastStealer = null;
       }
+      quiz.auto = !!$("#autoHost")?.checked;
       await set(ref(db, `rooms/${code}/state`), lobbyState());
       save(); return openGame();
     }
@@ -162,7 +164,7 @@ function openGame() {
   }));
 }
 
-let leader = null, lastCmd = null;
+let leader = null, lastCmd = null, autoNext = null;
 async function leaderCmd(c) {
   if (!state || !quiz || busy) return;
   if (c.ph !== state.phase || (c.q || "") !== (state.qKey || "")) return; // gammalt eller dubbelt tryck
@@ -260,6 +262,21 @@ function renderControls() {
   if (ph === "reveal") c.append(btn("Visa topplista ▶", () => update(ref(db, `rooms/${code}/state`), { phase: "leaderboard" })));
   if (ph === "reveal" || ph === "leaderboard") c.append(btn(last ? "Visa slutresultat 🏆" : (isTL() ? "Nästa kort ▶" : "Nästa fråga ▶"), () => last ? finish() : goQuestion(i + 1), ph === "reveal" ? "ghost" : ""));
   if (ph === "final") c.append(btn(isTL() ? "Spela igen med samma kort" : "Spela igen med samma frågor", restart, "ghost"));
+  // Programledaren på TV:n: slå på/av, och gå vidare automatiskt efter att svaret visats
+  c.append(btn(quiz.auto ? "🎙️ Programledare: på" : "🎙️ Programledare: av", async () => {
+    quiz.auto = !quiz.auto; save();
+    await update(ref(db, `rooms/${code}/state`), { auto: quiz.auto });
+  }, "ghost"));
+  clearTimeout(autoNext);
+  if (quiz.auto && ph === "reveal") {
+    const key = state.qKey;
+    autoNext = setTimeout(async () => {
+      if (state?.phase !== "reveal" || state.qKey !== key || busy) return;
+      busy = true;
+      try { await (last ? finish() : goQuestion(i + 1)); } catch (e) { console.error(e); }
+      busy = false;
+    }, (state.winner ? 14 : isTurn() ? 12 : 11) * 1000);
+  }
   renderPlayers();
 }
 
@@ -270,7 +287,7 @@ async function goQuestion(i) {
   clearTimeout(autoTimer);
   if (isTL()) return goCard(i);
   const q = quiz.questions[i];
-  const base = { qIndex: i, qKey: "q" + i, total: quiz.questions.length, question: publicQuestion(q), replay: 0, correct: null, counts: null, startAt: null, duration: q.time };
+  const base = { qIndex: i, qKey: "q" + i, total: quiz.questions.length, question: publicQuestion(q), replay: 0, correct: null, counts: null, startAt: null, duration: q.time, auto: !!quiz.auto };
   if (q.media && q.media.when === "before") {
     await set(ref(db, `rooms/${code}/state`), { ...base, phase: "media" });
     const len = (q.media.end ?? 0) - (q.media.start ?? 0);
@@ -294,7 +311,7 @@ async function goCard(i) {
   const base = {
     mode: "timeline", variant: quiz.variant || "all", target: quiz.target, title: quiz.title, qIndex: i, qKey: "q" + i, total: total(), replay: 0,
     question: { text: c.clue, kind: c.kind, media: c.media, image: c.image, options: c.options },
-    duration: quiz.time, startAt: null, winner: null, reveal: null
+    duration: quiz.time, startAt: null, winner: null, reveal: null, auto: !!quiz.auto
   };
   if (isTurn()) {
     // En i taget: nästa spelare i turordningen blir aktiv
