@@ -1,4 +1,4 @@
-=====FIL: js/tv.js 599b16f64192=====
+=====FIL: js/tv.js 1d1400d45591=====
 import { db, ref, onValue, signIn, serverNow, $, esc, roomFromUrl, joinUrl, qrSvg, COLORS, SHAPES } from "./common.js";
 
 const main = $("#main");
@@ -16,7 +16,16 @@ $("#soundBtn").onclick = () => unlockSound();
 
 // Ljudkontroll: provar tyst ljud direkt. Är ljud spärrat visas en tydlig uppmaning redan i lobbyn,
 // och ett klick eller en knapptryckning (även fjärrkontrollens OK) var som helst låser upp det.
-const SILENT = "data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
+function silentUrl() {
+  const n = 800, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + n, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
+  v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, "data"); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
+const SILENT = silentUrl();
 let soundOk = null, actx = null;
 function beep() {
   try {
@@ -104,7 +113,9 @@ function ensureMedia(m, key) {
 }
 function checkYtPlaying(key) {
   if (media.key !== key || !media.yt?.getPlayerState) return;
-  if (media.yt.getPlayerState() !== 1) needSound(() => media.yt?.playVideo());
+  // YouTube startar ofta tyst (mutad) när webbläsaren inte tillåter ljud – då behövs ett klick
+  let muted = false; try { muted = media.yt.isMuted(); } catch { /* ignorera */ }
+  if (media.yt.getPlayerState() !== 1 || muted) needSound(() => { try { media.yt?.unMute(); media.yt?.setVolume(100); media.yt?.playVideo(); } catch { /* ignorera */ } });
 }
 function playAv() {
   const m = state?.question?.media; const av = media.av; if (!av) return;
