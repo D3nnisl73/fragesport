@@ -123,3 +123,23 @@ button.danger { background: linear-gradient(180deg, #f0626a, var(--bad)); box-sh
 .host td { padding: 6px 4px; border-bottom: 1px solid var(--line); }
 .small { font-size: 14px; }
 code { background: #0e1322; border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; font-size: 13px; word-break: break-all; }
+
+/* Tidslinje (mobil) */
+#msgText { white-space: pre-line; }
+.tl { display: flex; flex-direction: column; gap: 6px; flex: 1; overflow-y: auto; padding-bottom: 8px; }
+.tl .tlhint { color: var(--muted); font-size: 14px; text-align: center; margin: 6px 0 2px; }
+.tcard { display: flex; gap: 12px; align-items: baseline; background: var(--panel2); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 14px; }
+.tcard b { font-size: 22px; min-width: 56px; color: var(--accent2); }
+.tcard span { color: var(--text); font-size: 15px; }
+.tcard.hi { border-color: var(--good); box-shadow: 0 0 0 2px var(--good) inset; }
+.tl button { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.tl .gap { background: transparent; border: 2px dashed var(--line); color: var(--muted); box-shadow: none;
+  padding: 8px; font-size: 15px; border-radius: 12px; }
+.tl .gap.sel { border-color: var(--accent2); border-style: solid; color: var(--text); background: rgba(34,211,238,.15); font-weight: 700; }
+.tl .guess { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tl .guess button { color: #fff; padding: 12px 8px; font-size: 15px; opacity: .55; }
+.tl .guess button.sel { opacity: 1; outline: 3px solid #fff; }
+.tl #tlSend { margin-top: 8px; padding: 16px; font-size: 18px; }
+.tl #tlSend:disabled { opacity: .4; }
+.tlist { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; text-align: left; max-height: 45vh; overflow-y: auto; }
