@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="robots" content="noindex">
+<title>Frågesport – värd</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+</head>
+<body>
+<div class="host stack">
+  <div class="row" style="justify-content:space-between">
+    <div class="brand" style="font-size:22px">Fråge<b>sport</b> <span class="muted" style="font-weight:400">· värd</span></div>
+    <span class="chip hidden" id="codeChip"></span>
+  </div>
+
+  <!-- Steg 1: ladda frågor -->
+  <section id="vLoad" class="panel stack">
+    <h2>1. Ladda frågor</h2>
+    <p class="muted small">Frågorna med rätt svar stannar på den här enheten. Spelarna får bara se frågan och alternativen, och rätt svar först när tiden har gått ut.</p>
+    <input type="file" id="file" accept=".json,application/json">
+    <details>
+      <summary class="muted">…eller klistra in JSON</summary>
+      <textarea id="paste" rows="8" placeholder='{"title":"…","questions":[…]}' style="margin-top:10px"></textarea>
+      <button class="ghost" id="pasteBtn" style="margin-top:10px">Använd inklistrad text</button>
+    </details>
+    <button class="ghost" id="exampleBtn">Prova med exempelfrågorna</button>
+    <p id="loadInfo"></p>
+    <button id="createBtn" disabled>Skapa spelrum</button>
+    <div id="resumeBox" class="hidden">
+      <p class="muted small">Du har ett pågående spel på den här enheten.</p>
+      <button class="ghost" id="resumeBtn">Återuppta spel</button>
+    </div>
+  </section>
+
+  <!-- Steg 2: spelet -->
+  <section id="vGame" class="hidden stack">
+    <div class="panel stack">
+      <div class="row" style="justify-content:space-between">
+        <h2 id="phaseTitle" style="margin:0"></h2>
+        <span class="muted" id="phaseInfo"></span>
+      </div>
+      <div id="qPreview" class="hidden">
+        <p style="font-weight:700;margin:0 0 6px" id="pvText"></p>
+        <p class="small muted" id="pvAnswer"></p>
+      </div>
+      <div id="controls" class="row"></div>
+    </div>
+
+    <div class="panel stack" id="lobbyBox">
+      <h3>Visa på TV:n</h3>
+      <p class="small">Öppna den här adressen på TV:n eller casta den:</p>
+      <p><code id="tvUrl"></code></p>
+      <div class="row">
+        <button class="ghost" id="openTv">Öppna TV-vyn</button>
+        <button class="ghost" id="copyTv">Kopiera länk</button>
+      </div>
+      <p class="small muted">Från Home Assistant eller en dator med <code>catt</code>:<br><code id="cattCmd"></code></p>
+      <h3 style="margin-top:14px">Spelare ansluter via</h3>
+      <div class="row" style="align-items:flex-start;gap:16px">
+        <div id="qrSmall" style="width:120px;background:#fff;border-radius:12px;padding:6px"></div>
+        <div><p><code id="joinUrl"></code></p><p class="muted small">eller kod <b id="codeTxt"></b></p></div>
+      </div>
+    </div>
+
+    <div class="panel stack">
+      <div class="row" style="justify-content:space-between"><h3 style="margin:0">Spelare (<span id="pCount">0</span>)</h3><span class="muted small" id="ansCount"></span></div>
+      <table id="pTable"></table>
+    </div>
+
+    <button class="danger" id="endBtn">Avsluta och ta bort spelet</button>
+  </section>
+</div>
+<script type="module" src="js/host.js"></script>
+</body>
+</html>
