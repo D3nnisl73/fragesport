@@ -1,11 +1,13 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getDatabase, ref, onValue, set, update, get, remove, serverTimestamp, runTransaction, onDisconnect
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { firebaseConfig, PUBLIC_URL } from "./config.js";
 
 export { ref, onValue, set, update, get, remove, serverTimestamp, runTransaction, onDisconnect, PUBLIC_URL };
+
+export { signInWithEmailAndPassword, signOut, sendPasswordResetEmail };
 
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);

@@ -23,6 +23,17 @@ Ett eget Kahoot-liknande frågesportspel. Spelarna ansluter med mobilen, frågor
 
 Om TV-vyn visar *Klicka för att aktivera ljud*, klicka en gång. Webbläsare kräver det för att spela upp ljud.
 
+## Administratörer
+
+Värdsidan kräver inloggning med e-post och lösenord. Spelare och TV-vyn behöver ingen inloggning.
+
+1. Skapa kontot i Firebase-konsolen: **Authentication → Users → Add user**.
+2. Kopiera kontots *User UID* och lägg till det i databasen under `admins`, med värdet `true`:
+   `admins/<UID>: true`
+3. Ta bort en administratör genom att ta bort raden under `admins`.
+
+Bara konton under `admins` kan skapa spelrum. Det styrs av säkerhetsreglerna, inte bara av sidan.
+
 ## Poäng
 
 - Rätt svar: 500–1000 poäng. Snabbare svar ger mer poäng.

@@ -5,7 +5,7 @@
         ".read": "auth != null",
         ".write": "auth != null && data.child('meta/hostUid').val() === auth.uid",
         "meta": {
-          ".write": "auth != null && !data.exists()",
+          ".write": "auth != null && !data.exists() && root.child('admins/' + auth.uid).val() === true",
           ".validate": "newData.child('hostUid').val() === auth.uid && $code.matches(/^[A-Z]{4}$/)"
         },
         "players": {
@@ -24,6 +24,11 @@
             }
           }
         }
+      }
+    },
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
       }
     }
   }

@@ -6,18 +6,32 @@
 <meta name="theme-color" content="#0b0f1a">
 <meta name="robots" content="noindex">
 <title>Frågesport – värd</title>
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=2">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 </head>
 <body>
 <div class="host stack">
   <div class="row" style="justify-content:space-between">
     <div class="brand" style="font-size:22px">Fråge<b>sport</b> <span class="muted" style="font-weight:400">· värd</span></div>
-    <span class="chip hidden" id="codeChip"></span>
+    <div class="row">
+      <span class="chip hidden" id="codeChip"></span>
+      <button class="ghost small hidden" id="logoutBtn" style="padding:6px 12px">Logga ut</button>
+    </div>
   </div>
 
+  <!-- Inloggning för administratörer -->
+  <section id="vLogin" class="panel stack hidden">
+    <h2>Logga in som värd</h2>
+    <p class="muted small">Bara administratörer kan skapa och styra spel. Spelarna behöver inte logga in.</p>
+    <input type="email" id="loginEmail" autocomplete="username" placeholder="E-post">
+    <input type="password" id="loginPw" autocomplete="current-password" placeholder="Lösenord">
+    <button id="loginBtn">Logga in</button>
+    <button class="ghost" id="resetBtn">Glömt lösenordet?</button>
+    <p id="loginErr" class="small"></p>
+  </section>
+
   <!-- Steg 1: ladda frågor -->
-  <section id="vLoad" class="panel stack">
+  <section id="vLoad" class="panel stack hidden">
     <h2>1. Ladda frågor</h2>
     <p class="muted small">Frågorna med rätt svar stannar på den här enheten. Spelarna får bara se frågan och alternativen, och rätt svar först när tiden har gått ut.</p>
     <input type="file" id="file" accept=".json,application/json">
@@ -73,6 +87,6 @@
     <button class="danger" id="endBtn">Avsluta och ta bort spelet</button>
   </section>
 </div>
-<script type="module" src="js/host.js"></script>
+<script type="module" src="js/host.js?v=2"></script>
 </body>
 </html>
