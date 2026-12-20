@@ -7,7 +7,9 @@ let uid, code, me = null, state = null, myAnswerKey = null, tick = null, unsubs 
 let pick = { tag: null, slot: null, guess: null };
 const isTL = () => state?.mode === "timeline";
 const isTurn = () => isTL() && state.variant === "turn";
-const scoreTxt = () => isTL() ? `${me.score || 0} kort${me.stars ? " · " + me.stars + "⭐" : ""}` : `${me.score || 0} p`;
+const scoreTxt = () => isTL() ? `${me.score || 0} kort${me.stars ? " · " + me.stars + "⭐" : ""}${state.tokens ? " · " + (me.tokens || 0) + "🪙" : ""}` : `${me.score || 0} p`;
+const yr = c => c.a ? `${Math.floor(c.y / 10) * 10}-talet` : String(c.y);       // ungefärliga årtal visas som decennium
+const ryr = r => r.approx ? `${Math.floor(r.year / 10) * 10}-talet` : String(r.year);
 
 const views = ["vCode", "vName", "vMsg", "vQ"];
 function show(id) { views.forEach(v => $("#" + v).classList.toggle("hidden", v !== id)); }
@@ -176,14 +178,14 @@ function renderQuestion() {
 function tlList() { return Array.isArray(me.tl) ? me.tl : []; }
 function tlHtml(list, hiYear) {
   return `<div class="tlist"><div class="tlend">⬆ Äldst</div>${list.map(c =>
-    `<div class="tcard${c.y === hiYear ? " hi" : ""}"><b>${c.y}</b><span>${esc(c.t)}</span></div>`).join("")}<div class="tlend">⬇ Nyast</div></div>`;
+    `<div class="tcard${c.y === hiYear ? " hi" : ""}"><b>${yr(c)}</b><span>${esc(c.t)}</span></div>`).join("")}<div class="tlend">⬇ Nyast</div></div>`;
 }
 // Text på luckorna så att man ser om kortet hamnar före, mellan eller efter
 function gapTxt(list, k) {
   if (!list.length) return "Här";
-  if (k === 0) return `Före ${list[0].y}`;
-  if (k === list.length) return `Efter ${list[k - 1].y}`;
-  return `Mellan ${list[k - 1].y} och ${list[k].y}`;
+  if (k === 0) return `Före ${yr(list[0])}`;
+  if (k === list.length) return `Efter ${yr(list[k - 1])}`;
+  return `Mellan ${yr(list[k - 1])} och ${yr(list[k])}`;
 }
 document.head.insertAdjacentHTML("beforeend", `<style>
 .tlend { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: center; }
@@ -194,28 +196,33 @@ function renderTL(ph) {
     ? `Tidslinje, en i taget: när det är din tur placerar du kortet i din tidslinje. När någon annan spelar kan du trycka 🙋 Jag vill gissa. Först till ${state.target || 10} kort vinner.`
     : `Tidslinje: placera korten i rätt ordning efter årtal. Först till ${state.target || 10} kort vinner. Titta på TV:n.`);
   if (ph === "media") return msg("🎧", "Lyssna på TV:n", n);
+  if (ph === "spin") return msg("🎡", "Hjulet snurrar…", `Titta på TV:n – vilken kategori blir det? ${state.activeName ? `\n🎯 ${state.activeName}s tur` : ""}`);
+  if (ph === "question" && state.step === "cat") return renderCat();
   if (ph === "question") return isTurn() ? renderTurnQ() : renderTLQuestion();
   const l = me.last || {}, r = state.reveal || {};
+  const plus = state.tokens ? "🪙 +1 pollett" : "⭐";
   if (ph === "reveal" && isTurn()) {
-    const what = `${r.year} · ${r.title}${r.sub ? " – " + r.sub : ""}`;
+    const what = `${ryr(r)} · ${r.title}${r.sub ? " – " + r.sub : ""}`;
     let icon, title;
-    if (r.gotId === uid) { icon = "✅"; title = r.how === "steal" ? "Snyggt gissat! Kortet är ditt" : "Rätt plats! Kortet är ditt"; }
-    else if (r.got) { icon = r.how === "steal" ? "🙋" : "👏"; title = r.how === "steal" ? `${r.got} tog kortet!` : `${r.got} placerade rätt`; }
-    else { icon = "❌"; title = `Ingen fick kortet – det var ${r.year}`; }
+    if (r.gotId === uid) { icon = r.how === "buy" ? "🎁" : "✅"; title = r.how === "buy" ? "Du köpte kortet för 3 🪙" : r.how === "steal" ? "Snyggt gissat! Kortet är ditt" : "Rätt plats! Kortet är ditt"; }
+    else if (r.got) { icon = r.how === "steal" ? "🙋" : "👏"; title = r.how === "buy" ? `${r.got} köpte kortet` : r.how === "steal" ? `${r.got} tog kortet!` : `${r.got} placerade rätt`; }
+    else { icon = "❌"; title = `Ingen fick kortet – det var ${ryr(r)}`; }
     let text = what;
-    if (r.answer && state.active === uid) text += r.guessOk ? `\n⭐ Rätt gissat: ${r.answer}` : `\nRätt svar: ${r.answer}`;
+    if (r.answer && state.active === uid && r.how !== "buy") text += r.guessOk ? `\n${plus} Rätt gissat: ${r.answer}` : `\nRätt svar: ${r.answer}`;
+    if (r.extra) text += state.active === uid ? "\n🔁 Rätt gissat ljud – du får ett kort till!" : `\n🔁 ${state.activeName} får ett extra kort`;
     if (state.winner) text += `\n🏁 ${state.winner} har nått ${state.target} kort!`;
     msg(icon, title, text);
     $("#msgText").insertAdjacentHTML("afterend", `<div id="tlMine"><div class="tlhint" style="margin-top:12px">Din tidslinje</div>${tlHtml(tlList(), r.gotId === uid ? r.year : null)}</div>`);
     return;
   }
   if (ph === "reveal") {
-    const what = `${r.year} · ${r.title}${r.sub ? " – " + r.sub : ""}`;
+    const what = `${ryr(r)} · ${r.title}${r.sub ? " – " + r.sub : ""}`;
     let icon, title, text;
     if (l.q !== state.qKey) { icon = "⌛"; title = "Du hann inte svara"; text = what; }
+    else if (l.bought) { icon = "🎁"; title = "Du köpte kortet för 3 🪙"; text = what; }
     else if (l.correct) { icon = "✅"; title = "Rätt plats! Kortet är ditt"; text = what; }
-    else { icon = "❌"; title = `Fel – det var ${r.year}`; text = what; }
-    if (l.q === state.qKey && r.answer) text += l.guessOk ? `\n⭐ Rätt gissat: ${r.answer}` : `\nRätt svar: ${r.answer}`;
+    else { icon = "❌"; title = `Fel – det var ${ryr(r)}`; text = what; }
+    if (l.q === state.qKey && r.answer && !l.bought) text += l.guessOk ? `\n${plus} Rätt gissat: ${r.answer}` : `\nRätt svar: ${r.answer}`;
     if (state.winner) text += `\n🏁 ${state.winner} har nått ${state.target} kort!`;
     msg(icon, title, text);
     $("#msgText").insertAdjacentHTML("afterend", `<div id="tlMine">${tlHtml(tlList(), l.correct ? r.year : null)}</div>`);
@@ -236,29 +243,66 @@ function renderTLQuestion(opt = {}) {
   show("vQ");
   const q = state.question || {}, list = opt.list || tlList();
   $("#qNum").textContent = opt.head || `Kort ${state.qIndex + 1} av ${state.total} · först till ${state.target}`;
-  $("#qText").textContent = q.text || "När hände det?";
+  $("#qText").textContent = (state.catLabel ? state.catLabel + " · " : "") + (q.text || "När hände det?");
   const box = $("#qAnswers");
   box.className = "tl";
   const gap = k => k === opt.block
     ? `<button class="gap" disabled>✋ ${esc(state.activeName || "")}s val</button>`
     : `<button class="gap${pick.slot === k ? " sel" : ""}" data-slot="${k}">${pick.slot === k ? "📍 " : "＋ "}${gapTxt(list, k)}</button>`;
   let h = `<div class="tlhint">${opt.hint || "Tryck där kortet passar in i din tidslinje"}</div><div class="tlend">⬆ Äldst</div>${gap(0)}`;
-  list.forEach((c, k) => { h += `<div class="tcard"><b>${c.y}</b><span>${esc(c.t)}</span></div>${gap(k + 1)}`; });
+  list.forEach((c, k) => { h += `<div class="tcard"><b>${yr(c)}</b><span>${esc(c.t)}</span></div>${gap(k + 1)}`; });
   h += `<div class="tlend">⬇ Nyast</div>`;
   if (q.options && !opt.noBonus) {
-    h += `<div class="tlhint">⭐ Bonus (valfritt): vad är det?</div><div class="guess">${q.options.map((o, i) =>
+    h += `<div class="tlhint">${state.tokens ? "🪙 Gissa rätt låt = +1 pollett" : "⭐ Bonus (valfritt): vad är det?"}</div><div class="guess">${q.options.map((o, i) =>
       `<button data-g="${i}" class="${pick.guess === i ? "sel" : ""}" style="background:${COLORS[i]}">${esc(o)}</button>`).join("")}</div>`;
   }
   h += `<button id="tlSend" class="primary"${pick.slot === null ? " disabled" : ""}>Lås placering ✔</button>`;
+  // Hitster-polletter: hoppa över låten (1) eller köp kortet direkt (3)
+  const mine = !opt.noBonus && state.tokens, tk = me.tokens || 0;
+  if (mine) {
+    h += `<div class="tlhint" style="margin-top:14px">🪙 Du har ${tk} polletter</div><div class="row" style="gap:8px">`;
+    if (isTurn()) h += `<button id="tkSkip" class="ghost" style="flex:1"${tk < 1 ? " disabled" : ""}>⏭️ Hoppa över (1 🪙)</button>`;
+    h += `<button id="tkBuy" class="ghost" style="flex:1"${tk < 3 ? " disabled" : ""}>🎁 Köp kortet (3 🪙)</button></div>`;
+  }
   box.innerHTML = h;
   const tap = (el, fn) => { const go = e => { e.preventDefault(); fn(); }; el.addEventListener("pointerup", go); el.addEventListener("click", go); };
   box.querySelectorAll("[data-slot]").forEach(b => tap(b, () => { pick.slot = +b.dataset.slot; renderTLQuestion(); }));
   box.querySelectorAll("[data-g]").forEach(b => tap(b, () => { const g = +b.dataset.g; pick.guess = pick.guess === g ? null : g; renderTLQuestion(); }));
   tap($("#tlSend"), () => { if (pick.slot !== null) answer(pick.slot, key, tag, pick.guess); });
+  if ($("#tkSkip")) tap($("#tkSkip"), () => { if ((me.tokens || 0) >= 1) answer(-2, key, tag); });
+  if ($("#tkBuy")) tap($("#tkBuy"), () => { if ((me.tokens || 0) >= 3) answer(-3, key, tag); });
   if (localStart.tag !== tag) {
     const skew = serverNow() - state.startAt;
     localStart = { tag, at: Date.now() - (skew > 0 && skew < state.duration * 1000 ? skew : 0) };
   }
+  const end = localStart.at + state.duration * 1000;
+  clearInterval(tick);
+  const upd = () => {
+    const left = Math.max(0, end - Date.now());
+    $("#qLeft").textContent = Math.ceil(left / 1000);
+    $("#qBar").style.width = (left / (state.duration * 1000) * 100) + "%";
+    if (left <= 0) clearInterval(tick);
+  };
+  upd(); tick = setInterval(upd, 100);
+}
+
+// Kategori: den aktiva spelaren väljer med enkla rutor
+function renderCat() {
+  const key = state.qKey, tag = `${code}:${key}:${state.startAt}`;
+  const cats = state.cats || [];
+  if (state.active !== uid) return msg("🤔", `${state.activeName} väljer kategori…`, cats.map(c => c.l).join("  ·  "));
+  if (myAnswerKey === tag || localStorage.getItem("quiz.ans") === tag) return msg("📨", "Kategori vald", "Titta på TV:n…");
+  show("vQ");
+  $("#qNum").textContent = "🎯 Din tur!";
+  $("#qText").textContent = "Välj kategori";
+  const box = $("#qAnswers");
+  box.className = "answers" + (cats.length <= 2 ? " two" : "");
+  box.innerHTML = cats.map((c, i) => `<button data-i="${i}" style="background:${COLORS[i % COLORS.length]};font-size:20px">${esc(c.l)}</button>`).join("");
+  box.querySelectorAll("button").forEach(b => {
+    const go = e => { e.preventDefault(); answer(+b.dataset.i, key, tag); };
+    b.addEventListener("pointerup", go); b.addEventListener("click", go);
+  });
+  if (localStart.tag !== tag) localStart = { tag, at: Date.now() };
   const end = localStart.at + state.duration * 1000;
   clearInterval(tick);
   const upd = () => {
@@ -288,9 +332,11 @@ function renderTurnQ() {
   $("#qText").textContent = (state.question || {}).text || "";
   const box = $("#qAnswers");
   box.className = "tl";
+  const broke = state.tokens && (me.tokens || 0) < 1;
   box.innerHTML = `<div class="tlhint">${esc(state.activeName)}s tidslinje</div>${tlHtml(aTl, null)}` + (bid
     ? `<div class="tlhint" style="font-size:16px;margin-top:14px">🙋 Du vill gissa! Om ${esc(state.activeName)} väljer fel kan du få chansen.</div>`
-    : `<button id="bidBtn" class="primary" style="margin-top:14px;padding:18px;font-size:20px">🙋 Jag vill gissa</button>`);
+    : broke ? `<div class="tlhint" style="font-size:16px;margin-top:14px">Du behöver 1 🪙 för att gissa. Gissa rätt låt på din tur för att få polletter.</div>`
+    : `<button id="bidBtn" class="primary" style="margin-top:14px;padding:18px;font-size:20px">🙋 Jag vill gissa${state.tokens ? " (1 🪙)" : ""}</button>`);
   const b = $("#bidBtn");
   if (b) { const go = e => { e.preventDefault(); answer(-1, state.qKey, tag); }; b.addEventListener("pointerup", go); b.addEventListener("click", go); }
   if (localStart.tag !== tag) {
