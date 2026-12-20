@@ -7,7 +7,16 @@
 import * as THREE from "three";
 
 const LIB = "https://cdn.jsdelivr.net/gh/met4citizen/TalkingHead@1.8.2/";
-const AVATAR = LIB + "avatars/avatarsdk.glb";
+const DEFAULT_AVATAR = LIB + "avatars/avatarsdk.glb";
+const OWN_AVATAR = "img/julvard.glb";            // läggs en egen modell här används den automatiskt
+const params = new URLSearchParams(location.search);
+
+// Välj modell: ?avatar=<adress> (för test) > img/julvard.glb (egen modell) > standardmodellen
+async function pickAvatar() {
+  if (params.get("avatar")) return { url: params.get("avatar"), own: true };
+  try { const r = await fetch(OWN_AVATAR, { method: "HEAD", cache: "no-store" }); if (r.ok) return { url: OWN_AVATAR, own: true }; } catch { /* */ }
+  return { url: DEFAULT_AVATAR, own: false };
+}
 const FALLBACK_IMG = "img/julvard-figur.webp";
 
 let head = null, root = null, api = null, stage = null, ready = false, asleep = false, gagBusy = false;
@@ -160,21 +169,23 @@ async function load3D(canvasBox, loader) {
     lightAmbientIntensity: 2.2, lightDirectColor: 0xffc890, lightDirectIntensity: 24,
     lightSpotIntensity: 6, lightSpotColor: 0xff7a3d   // varmt ljus från brasan
   });
-  await head.showAvatar({
-    url: AVATAR, body: "M", avatarMood: "neutral", lipsyncLang: "fi",
+  const av = await pickAvatar();
+  const conf = av.own ? { url: av.url, body: "M", avatarMood: "neutral", lipsyncLang: "fi" } : {
+    url: av.url, body: "M", avatarMood: "neutral", lipsyncLang: "fi",
     retarget: { Neck: { z: -0.01, rx: -0.15 }, Neck1: { z: -0.01, rx: -0.15 }, Neck2: { z: -0.01, rx: -0.15 },
       LeftShoulder: { rz: -0.3 }, RightShoulder: { rz: 0.3 }, scaleToEyesLevel: 1.0, origin: { y: -0.1 } },
-    baseline: { headRotateX: -0.04, eyeBlinkLeft: 0.05, eyeBlinkRight: 0.05 }
-  }, ev => {
+    baseline: { headRotateX: -0.04, eyeBlinkLeft: 0.05, eyeBlinkRight: 0.05 } };
+  await head.showAvatar(conf, ev => {
     if (ev.lengthComputable) loader.textContent = `Julvärden klär på sig… ${Math.round(ev.loaded / ev.total * 100)} %`;
   });
-  dressUp();
+  // Standardmodellen får kavaj och luva. En egen modell visas som den är (?luva=1 lägger på luvan ändå).
+  if (!av.own) dressUp(); else if (params.get("luva") === "1") dressUp(true);
 }
 
 // Vinröd sammetskavaj och tomteluva
-function dressUp() {
+function dressUp(hatOnly = false) {
   const arm = head.armature;
-  arm.traverse(o => {
+  if (!hatOnly) arm.traverse(o => {
     if (o.isMesh && o.name === "outfit_top") {
       const m = o.material.clone(); m.map = null; m.color = new THREE.Color(0x5a0f1c);
       m.roughness = 0.85; m.metalness = 0; m.sheen = 1; m.sheenColor = new THREE.Color(0x9a2a3a);
@@ -275,7 +286,7 @@ export default {
       .catch(e => {                           // ingen WebGL eller modellen gick inte att ladda: visa fotot i rutan
         console.warn("3D-julvärden kunde inte laddas", e);
         loader.remove(); box.innerHTML = `<img class="jv-fallback" src="${FALLBACK_IMG}" alt="Julvärden">`;
-        if (location.search.includes("vardtest"))       // i testläget: visa varför 3D inte fungerade
+        if (params.has("vardtest"))       // i testläget: visa varför 3D inte fungerade
           root.querySelector(".jv-frame").insertAdjacentHTML("beforeend",
             `<div class="jv-load" style="bottom:8%;font-size:1.4vh;background:rgba(0,0,0,.6);padding:.6vh">3D gick inte: ${String(e?.message || e).slice(0, 120)}</div>`);
         ready = true;
