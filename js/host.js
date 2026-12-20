@@ -90,7 +90,8 @@ function setQuiz(data) {
     quiz = normalize(data);
     $("#loadInfo").innerHTML = isTL()
       ? `✅ <b>${esc(quiz.title)}</b> · Tidslinje · ${quiz.cards.length} kort · först till ${quiz.target}`
-      : `✅ <b>${esc(quiz.title)}</b> · ${quiz.questions.length} frågor`;
+      : `✅ <b>${esc(quiz.title)}</b> · ${quiz.questions.length} frågor
+        <label class="row small" style="gap:8px;margin-top:8px">🎲 Spela <input id="qCount" type="number" min="1" max="${quiz.questions.length}" value="${Math.min(15, quiz.questions.length)}" style="width:80px"> slumpade frågor av ${quiz.questions.length}</label>`;
     $("#createBtn").disabled = false;
   } catch (e) {
     quiz = null; $("#createBtn").disabled = true;
@@ -126,6 +127,11 @@ $("#createBtn").onclick = async () => {
         quiz.order = shuffle(quiz.cards.map((_, k) => k));
         quiz.variant = $("#tlVariant")?.value === "turn" ? "turn" : "all";
         quiz.turnOrder = []; quiz.turnPos = -1; quiz.lastStealer = null;
+      }
+      if (!isTL()) {                                   // slumpa fram valt antal frågor ur paketet
+        quiz.pool = quiz.pool || quiz.questions;
+        quiz.pick = Math.min(Math.max(parseInt($("#qCount")?.value) || quiz.pool.length, 1), quiz.pool.length);
+        quiz.questions = shuffle([...quiz.pool]).slice(0, quiz.pick);
       }
       quiz.auto = !!$("#autoHost")?.checked;
       await set(ref(db, `rooms/${code}/state`), lobbyState());
@@ -261,7 +267,7 @@ function renderControls() {
   }
   if (ph === "reveal") c.append(btn("Visa topplista ▶", () => update(ref(db, `rooms/${code}/state`), { phase: "leaderboard" })));
   if (ph === "reveal" || ph === "leaderboard") c.append(btn(last ? "Visa slutresultat 🏆" : (isTL() ? "Nästa kort ▶" : "Nästa fråga ▶"), () => last ? finish() : goQuestion(i + 1), ph === "reveal" ? "ghost" : ""));
-  if (ph === "final") c.append(btn(isTL() ? "Spela igen med samma kort" : "Spela igen med samma frågor", restart, "ghost"));
+  if (ph === "final") c.append(btn(isTL() ? "Spela igen med samma kort" : quiz.pool && quiz.pick < quiz.pool.length ? "Spela igen med nya slumpade frågor" : "Spela igen med samma frågor", restart, "ghost"));
   // Programledaren på TV:n: slå på/av, och gå vidare automatiskt efter att svaret visats
   c.append(btn(quiz.auto ? "🎙️ Programledare: på" : "🎙️ Programledare: av", async () => {
     quiz.auto = !quiz.auto; save();
@@ -502,6 +508,7 @@ async function finish() {
 async function restart() {
   if (!confirm("Nollställa poängen och börja om?")) return;
   if (isTL()) { quiz.order = shuffle(quiz.cards.map((_, k) => k)); quiz.turnPos = -1; quiz.lastStealer = null; save(); }
+  else if (quiz.pool) { quiz.questions = shuffle([...quiz.pool]).slice(0, quiz.pick || quiz.pool.length); save(); }
   const upd = { answers: null, state: lobbyState() };
   sortedPlayers().forEach(p => {
     upd[`players/${p.id}/score`] = 0; upd[`players/${p.id}/streak`] = 0; upd[`players/${p.id}/last`] = null;
