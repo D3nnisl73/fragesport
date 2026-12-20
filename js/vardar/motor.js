@@ -1,0 +1,186 @@
+// Programledarmotorn. Lyssnar på spelet i Firebase, gör om det till enkla händelser
+// och låter ett utbytbart programledar-tillägg (js/vardar/<namn>.js) bestämma utseende och repliker.
+// Motorn sköter pratbubbla, uppläsning (talsyntes), kö och sänkning av klippens volym.
+// Se js/vardar/README.md för hur man skriver ett nytt tillägg.
+import { db, ref, onValue, auth, roomFromUrl, serverNow } from "../common.js";
+
+const STANDARD = "rolf";                       // tillägget som används om inget annat anges
+const params = new URLSearchParams(location.search);
+const testMode = params.has("vardtest") || params.has("rolftest");
+const code = roomFromUrl();
+
+let plugin = null, figure = null, state = null, players = {}, prevCount = -1, warned = null;
+const lastSaid = {};
+
+// ---------- Ladda tillägget ----------
+async function loadPlugin(name) {
+  const safe = /^[a-z0-9_-]+$/i.test(name || "") ? name : STANDARD;
+  try { return (await import(`./${safe}.js?v=${params.get("vv") || 1}`)).default; }
+  catch (e) { console.warn("Kunde inte ladda programledaren", safe, e); return safe === STANDARD ? null : loadPlugin(STANDARD); }
+}
+
+// ---------- Scen: figurens plats och pratbubblan ----------
+function mountStage(p) {
+  const lay = { width: "24vh", right: "1.5vh", bottom: "0", bubbleRight: "25vh", bubbleBottom: "18vh", reserve: "26vh", ...(p.layout || {}) };
+  document.head.insertAdjacentHTML("beforeend", `<style>
+body.hasHost .tv { padding-right: ${lay.reserve}; }
+#vard { position: fixed; right: ${lay.right}; bottom: ${lay.bottom}; width: ${lay.width}; z-index: 5; pointer-events: none; }
+#vard.hidden, #vardSay.hidden { display: none; }
+#vardSay { position: fixed; right: ${lay.bubbleRight}; bottom: ${lay.bubbleBottom}; max-width: 52vh; z-index: 6; background: #fff; color: #10142a;
+  border-radius: 2.4vh; padding: 1.6vh 2.2vh; font-size: 2.6vh; font-weight: 700; line-height: 1.3; box-shadow: 0 1vh 4vh rgba(0,0,0,.4);
+  opacity: 0; transform: translateY(1vh); transition: opacity .3s, transform .3s; }
+#vardSay.on { opacity: 1; transform: none; }
+#vardSay::after { content: ""; position: absolute; right: -1.6vh; bottom: 2.4vh; border: 1vh solid transparent; border-left: 1.8vh solid #fff; }
+${p.css || ""}
+</style>`);
+  document.body.insertAdjacentHTML("beforeend", `<div id="vardSay" class="hidden"></div><div id="vard" class="hidden"></div>`);
+  const root = document.getElementById("vard");
+  const f = p.mount?.(root) || {};
+  return { root, bubble: document.getElementById("vardSay"), talk: f.talk || (() => {}), mood: f.mood || (() => {}) };
+}
+
+// ---------- Repliker ----------
+const fill = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
+function lineFor(event, data) {
+  if (plugin.line) { const t = plugin.line(event, data); if (t !== undefined) return t; } // tillägget kan ta över helt
+  const list = plugin.lines?.[event];
+  if (!list) return null;
+  if (typeof list === "function") return list(data);
+  const opts = list.length > 1 ? list.filter(l => l !== lastSaid[event]) : list;
+  const l = opts[Math.floor(Math.random() * opts.length)];
+  lastSaid[event] = l;
+  return fill(l, data);
+}
+function emit(event, data = {}) {
+  if (!plugin || !state?.auto) return;
+  try { plugin.onEvent?.(event, data, figure); } catch (e) { console.warn(e); }
+  const t = lineFor(event, data);
+  (Array.isArray(t) ? t : [t]).forEach(say);
+}
+
+// ---------- Röst och kö ----------
+let voice = null;
+function pickVoice() {
+  const v = plugin?.voice || {}, vs = window.speechSynthesis?.getVoices?.() || [];
+  const lang = v.lang || "sv-SE";
+  voice = (v.prefer && vs.find(x => v.prefer.test(x.name) && x.lang.startsWith(lang.slice(0, 2))))
+    || vs.find(x => x.lang.replace("_", "-").toLowerCase().startsWith(lang.slice(0, 2).toLowerCase())) || null;
+}
+function duck(vol) {
+  document.querySelectorAll(".ytbox iframe").forEach(f => {
+    try { f.contentWindow.postMessage(JSON.stringify({ event: "command", func: "setVolume", args: [vol] }), "*"); } catch { /* */ }
+  });
+  document.querySelectorAll(".ytbox audio, .ytbox video").forEach(a => { a.volume = vol / 100; });
+}
+let queue = [], speaking = false, hideT = null;
+function say(text) {
+  if (!text) return;
+  queue.push(String(text));
+  if (!speaking) next();
+}
+function next() {
+  const text = queue.shift();
+  if (!text) {
+    speaking = false; figure.talk(false); duck(100);
+    hideT = setTimeout(() => figure.bubble.classList.remove("on"), 2500); return;
+  }
+  speaking = true; clearTimeout(hideT);
+  figure.bubble.textContent = text; figure.bubble.classList.add("on");
+  figure.talk(true); duck(25);
+  let done = false;
+  const finish = () => { if (done) return; done = true; setTimeout(next, 300); };
+  const v = plugin.voice || {};
+  if (v.enabled !== false && "speechSynthesis" in window) {
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = v.lang || "sv-SE"; if (voice) u.voice = voice;
+      u.rate = v.rate ?? 1; u.pitch = v.pitch ?? 1;
+      u.onend = finish; u.onerror = finish;
+      speechSynthesis.speak(u);
+    } catch { /* bara pratbubbla */ }
+  }
+  setTimeout(finish, Math.min(12000, 1200 + text.length * 70) + 1500); // reserv om rösten saknas
+}
+function shutUp() { queue = []; try { speechSynthesis.cancel(); } catch { /* */ } }
+
+// ---------- Från speltillstånd till händelser ----------
+const plist = () => Object.values(players).filter(p => p && p.name);
+function show(on) {
+  document.body.classList.toggle("hasHost", on);
+  figure.root.classList.toggle("hidden", !on);
+  figure.bubble.classList.toggle("hidden", !on);
+}
+function onState(prev, st) {
+  show(!!st.auto);
+  if (!st.auto) { shutUp(); figure.bubble.classList.remove("on"); return; }
+  const ph = st.phase, newQ = !prev || prev.qKey !== st.qKey, newPh = !prev || prev.phase !== ph;
+  const tl = st.mode === "timeline", turn = tl && st.variant === "turn";
+  const n = (st.qIndex ?? 0) + 1, total = st.total ?? st.count ?? null;
+  if (ph === "lobby") return;
+  if ((ph === "media" || ph === "question") && (newQ || newPh) && st.step !== "steal") {
+    if (!newQ && prev?.phase === "media") return;          // samma fråga, bara svarsdelen startar
+    if (prev?.phase === "lobby") emit("start", { players: plist().map(p => p.name) });
+    if (tl) {
+      emit("card", { n, total, clue: st.question?.text || "" });
+      if (turn) emit("turn", { active: st.activeName });
+    } else emit("question", { n, total, text: st.question?.text || "", options: st.question?.options || [] });
+    return;
+  }
+  if (ph === "question" && st.step === "steal" && prev?.step !== "steal")
+    return emit("steal", { stealer: st.stealerName, active: st.activeName });
+  if (ph === "reveal" && newPh) {
+    const r = st.reveal || {};
+    if (turn) {
+      emit(r.how === "steal" ? "turnSteal" : r.how === "active" ? "turnActive" : "turnNone", { year: r.year, got: r.got, active: st.activeName });
+    } else if (tl) {
+      const ok = st.okCount ?? 0, all = plist().length;
+      emit(ok === 0 ? "tlNoneRight" : ok >= all ? "tlAllRight" : "tlSomeRight", { year: r.year, ok, all });
+    } else {
+      emit("qReveal", { answer: st.question?.options?.[st.correct] ?? "", lead: st.leaderboard?.[0]?.name || "ingen" });
+    }
+    if (st.winner) emit("winner", { name: st.winner });
+    return;
+  }
+  if (ph === "final" && newPh) {
+    const w = st.leaderboard?.[0]?.name;
+    if (w && !prev?.winner) emit("winner", { name: w });
+    emit("final", { winner: w || "", leaderboard: st.leaderboard || [] });
+  }
+}
+function onPlayers() {
+  const list = plist();
+  if (state?.auto && state.phase === "lobby" && list.length > prevCount && prevCount >= 0)
+    emit("hello", { name: list[list.length - 1].name, count: list.length });
+  prevCount = list.length;
+}
+
+// ---------- Start ----------
+(async () => {
+  plugin = await loadPlugin(params.get("vard") || STANDARD);
+  if (!plugin) return;
+  figure = mountStage(plugin);
+  if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+
+  setInterval(() => {                                   // "fem sekunder kvar"
+    if (!state?.auto || state.phase !== "question" || !state.startAt || warned === state.qKey) return;
+    const left = state.startAt + state.duration * 1000 - serverNow();
+    if (left < 5500 && left > 3000) { warned = state.qKey; emit("hurry", { seconds: 5 }); }
+  }, 500);
+
+  if (testMode) {                                       // tv.html?vardtest – klicka för att gå igenom alla händelser
+    state = { auto: true }; show(true);
+    const demo = [["start", {}], ["hello", { name: "Anna", count: 2 }], ["card", { n: 1, clue: "Första mobilen med kamera" }],
+      ["turn", { active: "Anna" }], ["hurry", { seconds: 5 }], ["steal", { stealer: "Erik", active: "Anna" }],
+      ["turnSteal", { year: 2000, got: "Erik", active: "Anna" }], ["tlSomeRight", { year: 1985, ok: 2, all: 4 }],
+      ["question", { n: 3, text: "Vilken planet är störst?" }], ["qReveal", { answer: "Jupiter", lead: "Lisa" }],
+      ["winner", { name: "Lisa" }], ["final", { winner: "Lisa" }]];
+    let i = 0;
+    document.addEventListener("pointerdown", () => { const [e, d] = demo[i++ % demo.length]; shutUp(); emit(e, d); });
+    return;
+  }
+  if (!code) return;
+  await auth.authStateReady();
+  while (!auth.currentUser) await new Promise(r => setTimeout(r, 200));
+  onValue(ref(db, `rooms/${code}/players`), s => { players = s.val() || {}; onPlayers(); });
+  onValue(ref(db, `rooms/${code}/state`), s => { const prev = state; state = s.val(); if (state) onState(prev, state); });
+})();
