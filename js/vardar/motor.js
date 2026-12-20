@@ -4,7 +4,7 @@
 // Se js/vardar/README.md för hur man skriver ett nytt tillägg.
 import { db, ref, onValue, auth, roomFromUrl, serverNow } from "../common.js";
 
-const STANDARD = "rolf";                       // tillägget som används om inget annat anges
+const STANDARD = "julvard";                      // tillägget som används om inget annat anges
 const params = new URLSearchParams(location.search);
 const testMode = params.has("vardtest") || params.has("rolftest");
 const code = roomFromUrl();
@@ -77,8 +77,26 @@ let voice = null;
 function pickVoice() {
   const v = plugin?.voice || {}, vs = window.speechSynthesis?.getVoices?.() || [];
   const lang = v.lang || "sv-SE";
-  voice = (v.prefer && vs.find(x => v.prefer.test(x.name) && x.lang.startsWith(lang.slice(0, 2))))
-    || vs.find(x => x.lang.replace("_", "-").toLowerCase().startsWith(lang.slice(0, 2).toLowerCase())) || null;
+  const sv = vs.filter(x => x.lang.replace("_", "-").toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
+  // Bästa röst först: ?rost=Namn i adressen, tilläggets val, Edges naturliga röster (Mattias/Sofie), Googles röst, annars första svenska
+  const want = params.get("rost");
+  const order = [
+    want && (x => x.name.toLowerCase().includes(want.toLowerCase())),
+    v.prefer && (x => v.prefer.test(x.name)),
+    x => /natural|neural/i.test(x.name) && /mattias/i.test(x.name),
+    x => /natural|neural/i.test(x.name),
+    x => /online/i.test(x.name),
+    x => /google/i.test(x.name),
+  ].filter(Boolean);
+  voice = null;
+  for (const f of order) { voice = sv.find(f); if (voice) break; }
+  voice = voice || sv[0] || null;
+  if (testMode) showVoice(sv);
+}
+function showVoice(sv) {
+  let el = document.getElementById("vardRost");
+  if (!el) { el = document.createElement("div"); el.id = "vardRost"; el.style.cssText = "position:fixed;left:1vh;top:1vh;z-index:99;background:rgba(0,0,0,.75);color:#fff;font:1.8vh system-ui;padding:.8vh 1.2vh;border-radius:1vh;max-width:60vw"; document.body.append(el); }
+  el.textContent = `🗣️ Röst: ${voice ? voice.name : "ingen svensk röst"} · finns: ${sv.map(x => x.name).join(", ") || "–"}`;
 }
 function duck(vol) {
   document.querySelectorAll(".ytbox iframe").forEach(f => {
