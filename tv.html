@@ -6,13 +6,10 @@
 <meta name="robots" content="noindex">
 <title>Frågesport – TV</title>
 <link rel="stylesheet" href="css/style.css?v=6">
-<script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.186/build/three.module.js/+esm",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186/examples/jsm/",
-  "onnxruntime-web/wasm": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/esm/ort.wasm.min.js"
-} }
-</script>
+<style>
+/* Julbakgrunden bakom hela TV-bilden, nedmörkad så att frågor och rutor syns */
+body { background: linear-gradient(rgba(6,9,18,.5), rgba(6,9,18,.65)), url("img/jul-bakgrund.webp") center / cover no-repeat fixed #0b0f1a; }
+</style>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 </head>
 <body>
@@ -31,6 +28,5 @@
   </div>
 </div>
 <script type="module" src="js/tv.js?v=7"></script>
-<script type="module" src="js/vardar/motor.js?v=6"></script>
 </body>
 </html>
