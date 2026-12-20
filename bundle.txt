@@ -1,0 +1,43 @@
+=====FIL: ljudtest3.html c984308063e3=====
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Klippkontroll – får klippen bäddas in?</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#10142a;color:#fff;margin:0;padding:3vh 4vw}
+table{border-collapse:collapse;width:100%;font-size:2vh}td{padding:.6vh 1vw;border-bottom:1px solid #2a3050}
+.ok{color:#5be37d}.bad{color:#ff6b6b}#p{position:fixed;right:0;bottom:0;width:200px;height:200px;opacity:.01}
+</style></head><body>
+<h1>🎵 Klippkontroll</h1>
+<p>Kontrollerar om varje YouTube-klipp i kortlekarna får spelas inbäddat. Klipp med ❌ måste bytas.</p>
+<p id="sum">Kontrollerar…</p>
+<table id="t"></table>
+<div id="p"></div>
+<script>
+const DECKS=["spel/tidslinje-musik.json","spel/tidslinje-ljud.json"];
+const esc=s=>String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+let list=[];
+window.onYouTubeIframeAPIReady=async()=>{
+  for(const d of DECKS){const j=await (await fetch(d+"?t="+Date.now())).json();
+    for(const q of (j.questions||j.cards||[])) if(q.media?.type==="youtube") list.push({deck:d.split("/")[1],name:(q.title||q.text||"")+(q.sub?" – "+q.sub:""),id:q.media.id});}
+  const t=document.getElementById("t");
+  t.innerHTML=list.map((x,i)=>`<tr><td>${esc(x.deck)}</td><td>${esc(x.name)}</td><td>${esc(x.id)}</td><td id="s${i}">…</td></tr>`).join("");
+  let bad=0;
+  for(let i=0;i<list.length;i++){
+    const r=await check(list[i].id);
+    const c=document.getElementById("s"+i);
+    if(r==="ok"){c.className="ok";c.textContent="✅ ok"}else{bad++;c.className="bad";c.textContent="❌ "+r}
+    document.getElementById("sum").textContent=`${i+1} av ${list.length} kontrollerade · ${bad} går inte att spela`;
+  }
+  document.getElementById("sum").textContent=`Klart: ${list.length} klipp · ${bad} går inte att spela`;
+};
+function check(id){return new Promise(res=>{
+  const host=document.getElementById("p");host.innerHTML="<div></div>";
+  let done=false;const fin=v=>{if(done)return;done=true;try{pl.destroy()}catch{}res(v)};
+  const pl=new YT.Player(host.firstChild,{videoId:id,width:"100%",height:"100%",playerVars:{mute:1,autoplay:1,controls:0},
+    events:{onError:e=>fin({2:"ogiltigt id",5:"html5-fel",100:"borttaget/privat",101:"inbäddning förbjuden",150:"inbäddning förbjuden"}[e.data]||("fel "+e.data)),
+      onStateChange:e=>{if(e.data===1)fin("ok")}}});
+  setTimeout(()=>fin("ingen uppspelning (timeout)"),9000);
+});}
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body></html>
