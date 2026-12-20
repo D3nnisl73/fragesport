@@ -93,11 +93,49 @@ function pickVoice() {
   voice = voice || sv[0] || null;
   if (testMode) showVoice(sv);
 }
+let lastSv = [];
 function showVoice(sv) {
+  if (sv) lastSv = sv; else sv = lastSv;
   let el = document.getElementById("vardRost");
   if (!el) { el = document.createElement("div"); el.id = "vardRost"; el.style.cssText = "position:fixed;left:1vh;top:1vh;z-index:99;background:rgba(0,0,0,.75);color:#fff;font:1.8vh system-ui;padding:.8vh 1.2vh;border-radius:1vh;max-width:60vw"; document.body.append(el); }
-  el.textContent = `🗣️ Röst: ${voice ? voice.name : "ingen svensk röst"} · finns: ${sv.map(x => x.name).join(", ") || "–"}`;
+  const p = piperState === "klar" ? "🧠 Neural röst (Piper) klar" : piperState === "laddar" ? `🧠 Laddar neural röst… ${piperPct}%` : piperState === "fel" ? "🧠 Neural röst gick inte att starta" : "";
+  el.textContent = `${p ? p + " · " : ""}🗣️ Reservröst: ${voice ? voice.name : "ingen svensk röst"}`;
 }
+// ---------- Neural röst (Piper) som körs i webbläsaren ----------
+// Laddar en svensk röstmodell (~60 MB, sparas i webbläsaren efter första gången) och läser upp allt,
+// även namn och slumpade frågor. Ljudet spelas i sidan, så det följer med när fliken castas.
+// ?rost=system använder webbläsarens inbyggda röst i stället.
+const PIPER = "sv_SE-nst-medium";
+const PIPER_URL = "https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.5/dist/piper-tts-web.js";
+let piper = null, piperState = "av", piperPct = 0;
+const piperCache = new Map();
+let piperChain = Promise.resolve();
+function wantPiper() {
+  const r = (params.get("rost") || "").toLowerCase();
+  return (!r || r === "piper") && plugin?.voice?.enabled !== false && typeof WebAssembly === "object" && !!navigator.storage?.getDirectory;
+}
+async function startPiper() {
+  if (!wantPiper()) return;
+  piperState = "laddar"; if (testMode) showVoice();
+  try {
+    const tts = await import(PIPER_URL);
+    piper = await tts.TtsSession.create({ voiceId: PIPER, progress: p => {
+      if (p?.total) { piperPct = Math.round(p.loaded * 100 / p.total); if (testMode) showVoice(); }
+    } });
+    piperState = "klar";
+  } catch (e) { console.warn("Piper kunde inte startas, använder webbläsarens röst", e); piperState = "fel"; piper = null; }
+  if (testMode) showVoice();
+}
+function piperWav(text) {
+  if (!piper) return null;
+  if (!piperCache.has(text)) {                     // en i taget, så att repliker räknas fram i tur och ordning
+    piperChain = piperChain.then(() => piper.predict(text)).catch(e => { console.warn(e); return null; });
+    piperCache.set(text, piperChain);
+  }
+  if (piperCache.size > 40) piperCache.delete(piperCache.keys().next().value);
+  return piperCache.get(text);
+}
+let piperAudio = null;
 function duck(vol) {
   document.querySelectorAll(".ytbox iframe").forEach(f => {
     try { f.contentWindow.postMessage(JSON.stringify({ event: "command", func: "setVolume", args: [vol] }), "*"); } catch { /* */ }
@@ -108,6 +146,7 @@ let queue = [], speaking = false, hideT = null;
 function say(text) {
   if (!text) return;
   queue.push(String(text));
+  piperWav(String(text));                          // börja räkna fram ljudet direkt
   if (!speaking) next();
 }
 function next() {
@@ -123,6 +162,23 @@ function next() {
   const finish = () => { if (done) return; done = true; setTimeout(next, 300); };
   const v = plugin.voice || {};
   const est = Math.min(12000, 1200 + text.length * 70);
+  const wav = v.enabled !== false ? piperWav(text) : null;
+  if (wav) {
+    const fail = setTimeout(finish, est + 8000);       // reserv om något hänger sig
+    wav.then(blob => {
+      if (done) return;
+      if (!blob) { clearTimeout(fail); return speakSystem(text, v, est, finish); }
+      const a = piperAudio = new Audio(URL.createObjectURL(blob));
+      a.playbackRate = v.rate ?? 1;
+      a.onloadedmetadata = () => { try { plugin.onSpeak?.(text, { rate: v.rate ?? 1, ms: (a.duration * 1000) / (v.rate ?? 1) }); } catch (e) { console.warn(e); } };
+      a.onended = a.onerror = () => { clearTimeout(fail); URL.revokeObjectURL(a.src); finish(); };
+      a.play().catch(() => { clearTimeout(fail); URL.revokeObjectURL(a.src); speakSystem(text, v, est, finish); });
+    });
+    return;
+  }
+  speakSystem(text, v, est, finish);
+}
+function speakSystem(text, v, est, finish) {
   try { plugin.onSpeak?.(text, { rate: v.rate ?? 1, ms: est - 1200 }); } catch (e) { console.warn(e); }
   if (v.enabled !== false && "speechSynthesis" in window) {
     try {
@@ -135,7 +191,7 @@ function next() {
   }
   setTimeout(finish, est + 1500); // reserv om rösten saknas
 }
-function shutUp() { queue = []; try { speechSynthesis.cancel(); } catch { /* */ } try { plugin?.onStop?.(); } catch { /* */ } }
+function shutUp() { queue = []; try { speechSynthesis.cancel(); } catch { /* */ } try { piperAudio?.pause(); piperAudio?.onended?.(); } catch { /* */ } try { plugin?.onStop?.(); } catch { /* */ } }
 
 // ---------- Från speltillstånd till händelser ----------
 const plist = () => Object.values(players).filter(p => p && p.name);
@@ -195,6 +251,7 @@ function onPlayers() {
   if (!plugin) return;
   figure = mountStage(plugin);
   if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  startPiper();
 
   setInterval(() => {                                   // "fem sekunder kvar"
     if (!state?.auto || state.phase !== "question" || !state.startAt || warned === state.qKey) return;
