@@ -1,0 +1,60 @@
+=====FIL: ljudtest4.html 16158360b457=====
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Ersättningsklipp</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#10142a;color:#fff;margin:0;padding:3vh 4vw;font-size:15px}
+td{padding:4px 8px;border-bottom:1px solid #2a3050}.ok{color:#5be37d}.bad{color:#ff6b6b}
+#p{position:fixed;right:0;bottom:0;width:200px;height:200px;opacity:.01}pre{white-space:pre-wrap;background:#000;padding:8px}
+</style></head><body>
+<h1>Ersättningsklipp</h1><p id="sum">Startar…</p><table id="t"></table><pre id="out"></pre><div id="p"></div>
+<script>
+const WANT=2;
+window.onYouTubeIframeAPIReady=async()=>{
+  const k=await (await fetch("kandidater.json?t="+Date.now())).json();
+  const deck=await (await fetch("spel/tidslinje-musik.json?t="+Date.now())).json();
+  const name={};for(const c of deck.cards||[])if(c.media?.id)name[c.media.id]=(c.title||"")+(c.sub?" – "+c.sub:"");
+  const res={};let n=0;const keys=Object.keys(k);
+  for(const orig of keys){
+    const row=document.createElement("tr");row.innerHTML=`<td>${name[orig]||orig}</td><td>…</td>`;document.getElementById("t").append(row);
+    const ok=[];const log=[];
+    for(const id of k[orig]){if(ok.length>=WANT)break;const r=await check(id);log.push(id+":"+(r==="ok"?"ok":r));if(r==="ok")ok.push(id);row.lastChild.textContent=log.join("  ");}
+    row.lastChild.className=ok.length?"ok":"bad";res[orig]=ok;n++;
+    document.getElementById("sum").textContent=`${n} av ${keys.length} låtar klara`;
+  }
+  document.getElementById("sum").textContent="Klart";
+  document.getElementById("out").textContent="RESULTAT "+JSON.stringify(res);
+};
+function check(id){return new Promise(res=>{
+  const host=document.getElementById("p");host.innerHTML="<div></div>";
+  let done=false,pl;const fin=v=>{if(done)return;done=true;try{pl.destroy()}catch{}res(v)};
+  pl=new YT.Player(host.firstChild,{videoId:id,width:"100%",height:"100%",playerVars:{mute:1,autoplay:1,controls:0},
+    events:{onError:e=>fin("e"+e.data),onStateChange:e=>{if(e.data===1)fin("ok")}}});
+  setTimeout(()=>fin("timeout"),7000);
+});}
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body></html>
+=====FIL: kandidater.json 472ad2522f4c=====
+{
+"xFrGuyw1V8s":["-sVB91NTa4A","3qiMJt-JBb4","KLrsuusrvIc","HmEOnqBv_OU","0xJsayfymhg","u6Ri0rJWO5o","TCJHLXS1Tgk","gCv2ukkThJ8","fuDuiIegeRs","SZLTYrbQgk4"],
+"IcrbM1l_BoI":["5y_KJAg8bHI","SsYXnH9lzCY","1oAn81h21aQ","js8-Y2Uaav4","r8sdPRML4cs","imgIUZbKtUc","VEBOs0BEAcg","gRlOwgkpDWw"],
+"9jK-NcRmVcw":["14m_e89xRjg","vnBA0lXNg2w","7V4t_zzJH2Q","EUpojpjadpo","TcJ-wNmazHQ","93gu-p88pwc","RGxx4Yf0N84","uThGB8o4qpo"],
+"fJ9rUzIMcZQ":["0hNF38XMcew","GaLnO13Gia8","h1ryiuVKxG4","Gym95cmKR-g","zkARI3bQ1uY","nDMbJDrsdec","kGrimldXMWQ","pRbkC7ErEoo"],
+"FTQbiNvZqaY":["TIZfVb5K6Is","lf-Do2tcJ0I","cMH8LCp8rO8","FkVjZVJGzHk","Smg5HnCPO8c","M-84mXj3NPc","X6HAofqbFNE","PCZoAuYt6yg"],
+"1y6smkh6c-0":["yzVY9QtKfHU","oBj7FwXAd98","w3mQIEXXJtE","ULIq-GH4YHU","_eXIFhiwg9s","CFSpNAUpUPk","gMXYl4wQL_g","T5rZjarCLYQ"],
+"Zi_XLOBDo_Y":["ZkvYN9zg0FU","d0Aky1wqPv0","QRidtXn0u7k","W4AVSM4hG9s","fEi_CHlqn18","ltXt8ezUXIs","FubngZ7FpGM","8WXwOJ6cyEI"],
+"hTWKbfoikeg":["tiCgKwFgeAQ","9eRta7uqZxQ","aaClQ1mnKTs","b0H8cj5yZIA","TPqBQ5fkAkw","zYxkezUr8MQ","ooL309e-hIw","3dDAGIldBoM"],
+"4fndeDfaWCg":["l1d8sMbIXuk","rBGYBfVnEP8","SQgi0bNYaAo","I-A3xvCsXZY","IrPRZ1eq1c8","SIg43l89DKk","FBQhEFNekwQ","T6dqdux_dQc"],
+"C-u5WLJ9Yk4":["lFjTIsquHJA","iMKf_GU6imQ","q03WOaBuMf0","06WUOjY6wvI","9hixMLCaS-Y","1quR7r108TU","SL-af7ULYkg","yuJ3jGIrANo"],
+"gJLIiF15wjQ":["Rj8k5oync78","x3SV_as0Q7c","uvKc66BIlyM","nYPMX_IkTW4","cGro0Jj-inI","UYUDN3L2ndw","f1G9ISziJ_Y","fw-QRyQcFH8"],
+"PWgvGjAhvIw":["yJELEFoJXtw","bKeTe97uOts","fajo8EsYVUQ","qST5zMUXH44","_9V4jViDfXA","pf9I7cvsdWo","KAvE6dTQr-s","lshQG74Fl10"],
+"ViwtNLUqkMY":["ZBCt6e7DhZA","aSk0n-hO8YU","UogV9yiU0So","N2vyWXOb54A","J613BV0L-Z4","6zPUB94WpYw","tznQguG-MWw","FOrM_SaduRY"],
+"gGdGFtwCNBE":["nxTa_xAdOCA","Mg36ZDe403A","nuv3wHUloFs","t4RbnntzlXE","0b0uN7AlfC0","RQ2fiZ_QLdQ","dNjeK_z0FMI","VnH0go6fkj4"],
+"bESGLojNYSo":["yTgSQ2AQGAI","CcQrTgr-_Zw","DiJrPVIvpwk","u9ARYzXyp08","-tCQm3IHPKo","0DzMHyoU7aM","vktqD97M-VA","14ZU4XMgwc8"],
+"CvBfHwUxHIk":["XJX-qfxwEx0","tdoMzaDAdk0","I6sN5LNr240","WoJx7qsA5BE","4F_eadMOgmU","w0y2_Vvly4Y","Bgll0TBTgdI","OZkscKef13E"],
+"eH3giaIzONA":["LX366rnYTB4","oDeQNr7a5RU","dyEZ8bpk66I","t4noaywbaik","a0IuaHaJrrY","bF8BaPb0Mbk","cwZYI79eM9o","RrttPAWKrk0"],
+"lDK9QqIzhwk":["QiatP_4Vct4","ShBJ8qj08os","6WBQQaTvvyw","2ognf_oRQWM","nAs6REbEe5E","ohFtQIPqGSo","v6Ya4AZKugY","-AcDgwrAFE4"],
+"79fzeNUqQbQ":["AC_nc7j6pNs","of2goxngskE","QZ7UHR6WqCE","JHg-fBe1EVo","dMJrxi13Q64","OECKknqIie0","rB6mSV3XYFQ","pc2BXCEeJMg"],
+"DUT5rEU6pqM":["TPe22DbaOvU","H83MftsV480","VxAvR3IO7yU","mEHg_uJHhcU","xeeI-9fGvG8","QYz-MuzedDc","cjyyPj4koCY","usPDAznoZE8"]
+}
