@@ -39,11 +39,11 @@
         <option value="all">Alla samtidigt – var och en på sin egen tidslinje</option>
         <option value="turn">En i taget – de andra kan trycka 🙋 och gissa</option>
       </select>
-      <button class="ghost" data-deck="spel/tidslinje-ljud.json">🔊 Ljud (som Sounder)</button>
-      <button class="ghost" data-deck="spel/tidslinje-musik.json">🎵 Låtar (som Hitster)</button>
-      <button class="ghost" data-deck="spel/tidslinje-handelser.json">📅 Händelser (som När då då)</button>
+      <button class="ghost" data-deck="spel/tidslinje-ljud.json">🔊 Ljud (som Sounder) – 250 ljud</button>
+      <button class="ghost" data-deck="spel/tidslinje-musik.json">🎵 Låtar (som Hitster) – 250 låtar</button>
+      <button class="ghost" data-deck="spel/tidslinje-handelser.json">📅 Händelser (som När då då) – 250 kort</button>
       <div class="muted small" style="margin-top:6px">❓ Frågesport – frågorna slumpas, du väljer hur många</div>
-      <button class="ghost" data-deck="spel/fragor-blandat.json">❓ Blandade frågor (101 st)</button>
+      <button class="ghost" data-deck="spel/fragor-blandat.json">❓ Blandade frågor (250 st)</button>
       <div class="muted small" style="margin-top:6px">…eller välj en egen fil med frågor eller kort nedan</div>
     </div>
     <p class="muted small">Frågorna med rätt svar stannar på den här enheten. Spelarna får bara se frågan och alternativen, och rätt svar först när tiden har gått ut.</p>
@@ -55,6 +55,22 @@
     </details>
     <button class="ghost" id="exampleBtn">Prova med exempelfrågorna</button>
     <p id="loadInfo"></p>
+    <div id="tlOpts" class="stack hidden" style="gap:8px">
+      <div id="catRow" class="stack hidden" style="gap:6px">
+        <div class="muted small">🎡 Kategori för varje kort</div>
+        <select id="catMode">
+          <option value="random">Slumpen – ett hjul snurrar på TV:n</option>
+          <option value="player">Spelaren väljer på mobilen (en i taget)</option>
+          <option value="off">Inga kategorier – helt blandat</option>
+        </select>
+      </div>
+      <div class="row" style="gap:10px;align-items:center">
+        <span class="muted small">⏱️ Svarstid</span>
+        <button class="ghost" id="tMinus" style="padding:6px 14px">−</button>
+        <b id="tVal" style="min-width:2.5em;text-align:center">30</b><span class="small">sekunder</span>
+        <button class="ghost" id="tPlus" style="padding:6px 14px">+</button>
+      </div>
+    </div>
     <button id="createBtn" disabled>Skapa spelrum</button>
     <div id="resumeBox" class="hidden">
       <p class="muted small">Du har ett pågående spel på den här enheten.</p>
@@ -100,6 +116,6 @@
     <button class="danger" id="endBtn">Avsluta och ta bort spelet</button>
   </section>
 </div>
-<script type="module" src="js/host.js?v=8"></script>
+<script type="module" src="js/host.js?v=9"></script>
 </body>
 </html>
