@@ -1,0 +1,5 @@
+=====FIL: kandidater.json ea5780b67804=====
+{
+"gJLIiF15wjQ":["w5UdgtdukY8","-k5-v8wm3i0","xaeyq83GN8s","a6SqdA6S6l4","NNj_cu3WpyY","dhVD6tPwqgk","CkedOWAANZ0"],
+"ViwtNLUqkMY":["JptwkEhdNfY","7BFNKis_c2w","iJcz8M1y52Q","c4xqthTZsbY","-RwFOzjG6o0","bbl6lY06iJM","0_yR35_wAlw","SNrTLY3Y1xc"]
+}
