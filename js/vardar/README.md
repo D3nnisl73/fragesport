@@ -57,8 +57,11 @@ Filen är en ES-modul som exporterar ett objekt (`export default { ... }`). Se `
 | `layout` | nej | CSS-längder: `width` (figurens bredd), `right`, `bottom` (placering), `bubbleRight`, `bubbleBottom` (pratbubblans plats), `reserve` (hur mycket spelytan flyttas in från höger). Standard: `24vh`, `1.5vh`, `0`, `25vh`, `18vh`, `26vh`. |
 | `background` | nej | Studiobakgrund bakom hela TV-bilden: `{ image: "img/studio.webp", dim: 0.45, position: "center" }`. `image` är sökvägen räknat från `tv.html`. `dim` (0–1) mörkar ner bilden så att text och rutor ovanpå syns; standard 0.45. Visas bara när programledaren är på. Bilden bör vara 1920×1080, WebP eller JPG, helst under 300 kB. |
 | `css` | nej | CSS-text som läggs in på sidan. Rotelementet heter `#vard` och får klassen `.talk` medan figuren pratar. Ge `@keyframes` unika namn. |
-| `mount(root)` | ja | Bygger figuren i `root` (ett tomt `<div id="vard">`). Ska returnera `{ talk(on), mood(namn) }`. `talk(true/false)` anropas när figuren börjar/slutar prata. `mood` är valfri och anropas bara av tillägget självt via `onEvent`. |
+| `mount(root, api)` | ja | Bygger figuren i `root` (ett tomt `<div id="vard">`). `api` ger `say(text)` (lägg en replik i kön), `isSpeaking()` och `sinceActivity()` (ms sedan senaste händelse eller replik – för att hitta på hyss när det är tyst). Ska returnera `{ talk(on), mood(namn) }`. `talk(true/false)` anropas när figuren börjar/slutar prata. `mood` är valfri och anropas bara av tillägget självt via `onEvent`. |
 | `onEvent(event, data, f)` | nej | Anropas vid varje händelse innan repliken sägs. `f` är objektet från `mount`. Används för t.ex. glad/besviken min, konfetti eller en gest. |
+| `onSpeak(text, { rate, ms })` | nej | Anropas när en replik börjar läsas upp, med ungefärlig längd i ms. Används för läppsynk i 3D-figurer. |
+| `onStop()` | nej | Anropas när uppläsningen avbryts. |
+| `gags` | nej | Objekt med hyss: `{ knock() {...}, snowball() {...} }`. Hyssen läggs sist i testlägets klickvarv så att de går att prova. Tillägget bestämmer själv när de körs (t.ex. med `api.sinceActivity()`). |
 | `lines` | ja* | Repliker per händelse: en lista med mallar (`"Fråga {n}. {text}"`) eller en funktion `(data) => text`. Motorn slumpar en mall, undviker samma två gånger i rad och fyller i `{fält}`. Saknas en händelse säger figuren ingenting. |
 | `line(event, data)` | nej | Tar över repliksvalet helt. Returnera text, lista med texter (sägs i följd), `null` (tyst) eller `undefined` (använd `lines`). |
 
@@ -111,6 +114,8 @@ Filen läggs i repot `D3nnisl73/fragesport` under `js/vardar/`. Testa sedan på 
 ## Filer i den här mappen
 
 - `motor.js` – motorn (händelser, röst, pratbubbla). Ändras normalt inte.
-- `rolf.js` – nuvarande programledare.
+- `rolf.js` – tecknad programledare (standard).
+- `julvard.js` – julvärd som foto (bild i `img/`).
+- `julvard3d.js` – levande 3D-julvärd i en ruta, med läppsynk och hyss. Använder TalkingHead och three.js via import map i `tv.html`.
 - `mall.js` – kommenterad mall att kopiera.
 - `README.md` – den här filen.

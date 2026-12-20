@@ -150,7 +150,8 @@ setInterval(() => {
 
 // ---------- 3D ----------
 async function load3D(canvasBox, loader) {
-  if (!window.WebGLRenderingContext) throw new Error("Ingen WebGL");
+  const test = document.createElement("canvas");
+  if (!(test.getContext("webgl2") || test.getContext("webgl"))) throw new Error("webbläsaren saknar WebGL (3D-grafik)");
   const { TalkingHead } = await import(LIB + "modules/talkinghead.mjs");
   head = new TalkingHead(canvasBox, {
     ttsEndpoint: null, lipsyncModules: ["fi"], lipsyncLang: "fi",
@@ -274,6 +275,9 @@ export default {
       .catch(e => {                           // ingen WebGL eller modellen gick inte att ladda: visa fotot i rutan
         console.warn("3D-julvärden kunde inte laddas", e);
         loader.remove(); box.innerHTML = `<img class="jv-fallback" src="${FALLBACK_IMG}" alt="Julvärden">`;
+        if (location.search.includes("vardtest"))       // i testläget: visa varför 3D inte fungerade
+          root.querySelector(".jv-frame").insertAdjacentHTML("beforeend",
+            `<div class="jv-load" style="bottom:8%;font-size:1.4vh;background:rgba(0,0,0,.6);padding:.6vh">3D gick inte: ${String(e?.message || e).slice(0, 120)}</div>`);
         ready = true;
       });
     return {
