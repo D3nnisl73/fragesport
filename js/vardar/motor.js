@@ -11,6 +11,7 @@ const code = roomFromUrl();
 
 let plugin = null, figure = null, state = null, players = {}, prevCount = -1, warned = null;
 const lastSaid = {};
+let lastActivity = Date.now();                 // senaste händelse eller replik (för tillägg som busar när det är tyst)
 
 // ---------- Ladda tillägget ----------
 async function loadPlugin(name) {
@@ -46,7 +47,8 @@ ${p.css || ""}
 </style>`);
   document.body.insertAdjacentHTML("beforeend", `<div id="vardSay" class="hidden"></div><div id="vard" class="hidden"></div>`);
   const root = document.getElementById("vard");
-  const f = p.mount?.(root) || {};
+  const api = { say: t => say(t), isSpeaking: () => speaking, sinceActivity: () => Date.now() - lastActivity };
+  const f = p.mount?.(root, api) || {};
   return { root, bubble: document.getElementById("vardSay"), talk: f.talk || (() => {}), mood: f.mood || (() => {}) };
 }
 
@@ -64,6 +66,7 @@ function lineFor(event, data) {
 }
 function emit(event, data = {}) {
   if (!plugin || !state?.auto) return;
+  lastActivity = Date.now();
   try { plugin.onEvent?.(event, data, figure); } catch (e) { console.warn(e); }
   const t = lineFor(event, data);
   (Array.isArray(t) ? t : [t]).forEach(say);
@@ -95,12 +98,14 @@ function next() {
     speaking = false; figure.talk(false); duck(100);
     hideT = setTimeout(() => figure.bubble.classList.remove("on"), 2500); return;
   }
-  speaking = true; clearTimeout(hideT);
+  speaking = true; clearTimeout(hideT); lastActivity = Date.now();
   figure.bubble.textContent = text; figure.bubble.classList.add("on");
   figure.talk(true); duck(25);
   let done = false;
   const finish = () => { if (done) return; done = true; setTimeout(next, 300); };
   const v = plugin.voice || {};
+  const est = Math.min(12000, 1200 + text.length * 70);
+  try { plugin.onSpeak?.(text, { rate: v.rate ?? 1, ms: est - 1200 }); } catch (e) { console.warn(e); }
   if (v.enabled !== false && "speechSynthesis" in window) {
     try {
       const u = new SpeechSynthesisUtterance(text);
@@ -110,9 +115,9 @@ function next() {
       speechSynthesis.speak(u);
     } catch { /* bara pratbubbla */ }
   }
-  setTimeout(finish, Math.min(12000, 1200 + text.length * 70) + 1500); // reserv om rösten saknas
+  setTimeout(finish, est + 1500); // reserv om rösten saknas
 }
-function shutUp() { queue = []; try { speechSynthesis.cancel(); } catch { /* */ } }
+function shutUp() { queue = []; try { speechSynthesis.cancel(); } catch { /* */ } try { plugin?.onStop?.(); } catch { /* */ } }
 
 // ---------- Från speltillstånd till händelser ----------
 const plist = () => Object.values(players).filter(p => p && p.name);
@@ -186,8 +191,12 @@ function onPlayers() {
       ["turnSteal", { year: 2000, got: "Erik", active: "Anna" }], ["tlSomeRight", { year: 1985, ok: 2, all: 4 }],
       ["question", { n: 3, text: "Vilken planet är störst?" }], ["qReveal", { answer: "Jupiter", lead: "Lisa" }],
       ["winner", { name: "Lisa" }], ["final", { winner: "Lisa" }]];
+    Object.keys(plugin.gags || {}).forEach(g => demo.push(["gag", g]));   // tilläggets hyss kommer sist i demon
     let i = 0;
-    document.addEventListener("pointerdown", () => { const [e, d] = demo[i++ % demo.length]; shutUp(); emit(e, d); });
+    document.addEventListener("pointerdown", () => {
+      const [e, d] = demo[i++ % demo.length]; shutUp();
+      if (e === "gag") { lastActivity = Date.now(); plugin.gags[d](); } else emit(e, d);
+    });
     return;
   }
   if (!code) return;
