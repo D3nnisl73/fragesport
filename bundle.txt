@@ -1,0 +1,81 @@
+=====FIL: spel/tidslinje-musik.json edf78429e717=====
+{"title":"Tidslinje – Låtar","mode":"timeline","target":10,"time":40,"cards":[{"year":1976,"title":"Dancing Queen","sub":"ABBA","kind":"song","media":{"type":"youtube","id":"3qiMJt-JBb4","start":30,"hide":true,"when":"during","end":55,"alt":["KLrsuusrvIc"]},"options":["Roxette – It Must Have Been Love","ABBA – Dancing Queen","Beyoncé – Crazy in Love","Bon Jovi – Livin' on a Prayer"],"correct":1},{"year":2013,"title":"Wake Me Up","sub":"Avicii","kind":"song","media":{"type":"youtube","id":"SsYXnH9lzCY","start":30,"hide":true,"when":"during","end":55,"alt":["1oAn81h21aQ"]},"options":["Haddaway – What Is Love","Madonna – Like a Prayer","Avicii – Wake Me Up","Oasis – Wonderwall"],"correct":2},{"year":1986,"title":"The Final Countdown","sub":"Europe","kind":"song","media":{"type":"youtube","id":"14m_e89xRjg","start":30,"hide":true,"when":"during","end":55,"alt":["vnBA0lXNg2w"]},"options":["Europe – The Final Countdown","Avicii – Wake Me Up","Backstreet Boys – I Want It That Way","Nirvana – Smells Like Teen Spirit"],"correct":0},{"year":1975,"title":"Bohemian Rhapsody","sub":"Queen","kind":"song","media":{"type":"youtube","id":"GaLnO13Gia8","start":30,"hide":true,"when":"during","end":55},"options":["Swedish House Mafia – Don't You Worry Child","Michael Jackson – Billie Jean","Queen – Bohemian Rhapsody","Madonna – Like a Prayer"],"correct":2},{"year":1990,"title":"It Must Have Been Love","sub":"Roxette","kind":"song","media":{"type":"youtube","id":"k2C5TjS2sh4","start":30,"hide":true,"when":"during","end":55},"options":["Roxette – It Must Have Been Love","Toto – Africa","Bon Jovi – Livin' on a Prayer","Michael Jackson – Billie Jean"],"correct":0},{"year":1985,"title":"Take On Me","sub":"a-ha","kind":"song","media":{"type":"youtube","id":"djV11Xbc914","start":30,"hide":true,"when":"during","end":55},"options":["a-ha – Take On Me","Europe – The Final Countdown","Toto – Africa","Oasis – Wonderwall"],"correct":0},{"year":1982,"title":"Africa","sub":"Toto","kind":"song","media":{"type":"youtube","id":"TIZfVb5K6Is","start":30,"hide":true,"when":"during","end":55,"alt":["lf-Do2tcJ0I"]},"options":["Europe – The Final Countdown","Toto – Africa","Madonna – Like a Prayer","Britney Spears – …Baby One More Time"],"correct":1},{"year":2012,"title":"Don't You Worry Child","sub":"Swedish House Mafia","kind":"song","media":{"type":"youtube","id":"oBj7FwXAd98","start":30,"hide":true,"when":"during","end":55,"alt":["ULIq-GH4YHU"]},"options":["Swedish House Mafia – Don't You Worry Child","ABBA – Dancing Queen","The Killers – Mr. Brightside","Beyoncé – Crazy in Love"],"correct":0},{"year":1983,"title":"Billie Jean","sub":"Michael Jackson","kind":"song","media":{"type":"youtube","id":"ZkvYN9zg0FU","start":30,"hide":true,"when":"during","end":55,"alt":["d0Aky1wqPv0"]},"options":["Beyoncé – Crazy in Love","Madonna – Like a Prayer","Michael Jackson – Billie Jean","Queen – Bohemian Rhapsody"],"correct":2},{"year":1991,"title":"Smells Like Teen Spirit","sub":"Nirvana","kind":"song","media":{"type":"youtube","id":"tiCgKwFgeAQ","start":30,"hide":true,"when":"during","end":55,"alt":["9eRta7uqZxQ"]},"options":["OutKast – Hey Ya!","Nirvana – Smells Like Teen Spirit","Queen – Bohemian Rhapsody","Swedish House Mafia – Don't You Worry Child"],"correct":1},{"year":1999,"title":"I Want It That Way","sub":"Backstreet Boys","kind":"song","media":{"type":"youtube","id":"l1d8sMbIXuk","start":30,"hide":true,"when":"during","end":55,"alt":["rBGYBfVnEP8"]},"options":["Backstreet Boys – I Want It That Way","a-ha – Take On Me","Spice Girls – Wannabe","Toto – Africa"],"correct":0},{"year":1998,"title":"…Baby One More Time","sub":"Britney Spears","kind":"song","media":{"type":"youtube","id":"lFjTIsquHJA","start":30,"hide":true,"when":"during","end":55,"alt":["iMKf_GU6imQ"]},"options":["a-ha – Take On Me","OutKast – Hey Ya!","Britney Spears – …Baby One More Time","Bon Jovi – Livin' on a Prayer"],"correct":2},{"year":1996,"title":"Wannabe","sub":"Spice Girls","kind":"song","media":{"type":"youtube","id":"xaeyq83GN8s","start":30,"hide":true,"when":"during","end":55,"alt":["a6SqdA6S6l4"]},"options":["Spice Girls – Wannabe","Lady Gaga – Poker Face","Beyoncé – Crazy in Love","Haddaway – What Is Love"],"correct":0},{"year":1993,"title":"What Is Love","sub":"Haddaway","kind":"song","media":{"type":"youtube","id":"HEXWRTEbj1I","start":30,"hide":true,"when":"during","end":55},"options":["Spice Girls – Wannabe","Europe – The Final Countdown","Haddaway – What Is Love","Madonna – Like a Prayer"],"correct":2},{"year":1995,"title":"Wonderwall","sub":"Oasis","kind":"song","media":{"type":"youtube","id":"bx1Bh8ZvH84","start":30,"hide":true,"when":"during","end":55},"options":["OutKast – Hey Ya!","Oasis – Wonderwall","Michael Jackson – Billie Jean","Avicii – Wake Me Up"],"correct":1},{"year":2003,"title":"Hey Ya!","sub":"OutKast","kind":"song","media":{"type":"youtube","id":"yJELEFoJXtw","start":30,"hide":true,"when":"during","end":55,"alt":["fajo8EsYVUQ"]},"options":["Shakira – Hips Don't Lie","Beyoncé – Crazy in Love","a-ha – Take On Me","OutKast – Hey Ya!"],"correct":3},{"year":2003,"title":"Crazy in Love","sub":"Beyoncé","kind":"song","media":{"type":"youtube","id":"iJcz8M1y52Q","start":30,"hide":true,"when":"during","end":55,"alt":["-RwFOzjG6o0"]},"options":["Beyoncé – Crazy in Love","Britney Spears – …Baby One More Time","Haddaway – What Is Love","Lady Gaga – Poker Face"],"correct":0},{"year":2004,"title":"Mr. Brightside","sub":"The Killers","kind":"song","media":{"type":"youtube","id":"nxTa_xAdOCA","start":30,"hide":true,"when":"during","end":55,"alt":["Mg36ZDe403A"]},"options":["The Killers – Mr. Brightside","Lady Gaga – Poker Face","Britney Spears – …Baby One More Time","a-ha – Take On Me"],"correct":0},{"year":2008,"title":"Poker Face","sub":"Lady Gaga","kind":"song","media":{"type":"youtube","id":"yTgSQ2AQGAI","start":30,"hide":true,"when":"during","end":55,"alt":["CcQrTgr-_Zw"]},"options":["Oasis – Wonderwall","Bon Jovi – Livin' on a Prayer","Spice Girls – Wannabe","Lady Gaga – Poker Face"],"correct":3},{"year":2007,"title":"Umbrella","sub":"Rihanna","kind":"song","media":{"type":"youtube","id":"XJX-qfxwEx0","start":30,"hide":true,"when":"during","end":55,"alt":["I6sN5LNr240"]},"options":["Rick Astley – Never Gonna Give You Up","Michael Jackson – Billie Jean","Swedish House Mafia – Don't You Worry Child","Rihanna – Umbrella"],"correct":3},{"year":1987,"title":"I Wanna Dance with Somebody","sub":"Whitney Houston","kind":"song","media":{"type":"youtube","id":"oDeQNr7a5RU","start":30,"hide":true,"when":"during","end":55,"alt":["dyEZ8bpk66I"]},"options":["Whitney Houston – I Wanna Dance with Somebody","Swedish House Mafia – Don't You Worry Child","Europe – The Final Countdown","Rick Astley – Never Gonna Give You Up"],"correct":0},{"year":1986,"title":"Livin' on a Prayer","sub":"Bon Jovi","kind":"song","media":{"type":"youtube","id":"QiatP_4Vct4","start":30,"hide":true,"when":"during","end":55,"alt":["ShBJ8qj08os"]},"options":["Shakira – Hips Don't Lie","Michael Jackson – Billie Jean","Bon Jovi – Livin' on a Prayer","ABBA – Dancing Queen"],"correct":2},{"year":1989,"title":"Like a Prayer","sub":"Madonna","kind":"song","media":{"type":"youtube","id":"AC_nc7j6pNs","start":30,"hide":true,"when":"during","end":55,"alt":["of2goxngskE"]},"options":["Bon Jovi – Livin' on a Prayer","Madonna – Like a Prayer","Lady Gaga – Poker Face","Whitney Houston – I Wanna Dance with Somebody"],"correct":1},{"year":1987,"title":"Never Gonna Give You Up","sub":"Rick Astley","kind":"song","media":{"type":"youtube","id":"dQw4w9WgXcQ","start":30,"hide":true,"when":"during","end":55},"options":["Oasis – Wonderwall","Whitney Houston – I Wanna Dance with Somebody","Rihanna – Umbrella","Rick Astley – Never Gonna Give You Up"],"correct":3},{"year":2006,"title":"Hips Don't Lie","sub":"Shakira","kind":"song","media":{"type":"youtube","id":"TPe22DbaOvU","start":30,"hide":true,"when":"during","end":55,"alt":["H83MftsV480"]},"options":["a-ha – Take On Me","Shakira – Hips Don't Lie","Beyoncé – Crazy in Love","Backstreet Boys – I Want It That Way"],"correct":1}]}
+=====FIL: ljudtest3.html 7817e491fa32=====
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Klippkontroll – får klippen bäddas in?</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#10142a;color:#fff;margin:0;padding:3vh 4vw}
+table{border-collapse:collapse;width:100%;font-size:2vh}td{padding:.6vh 1vw;border-bottom:1px solid #2a3050}
+.ok{color:#5be37d}.bad{color:#ff6b6b}#p{position:fixed;right:0;bottom:0;width:200px;height:200px;opacity:.01}
+</style></head><body>
+<h1>🎵 Klippkontroll</h1>
+<p>Kontrollerar om varje YouTube-klipp i kortlekarna får spelas inbäddat. Klipp med ❌ måste bytas.</p>
+<p id="sum">Kontrollerar…</p>
+<table id="t"></table>
+<div id="p"></div>
+<script>
+const DECKS=["spel/tidslinje-musik.json","spel/tidslinje-ljud.json"];
+const esc=s=>String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+let list=[];
+window.onYouTubeIframeAPIReady=async()=>{
+  for(const d of DECKS){const j=await (await fetch(d+"?t="+Date.now())).json();
+    for(const q of (j.questions||j.cards||[])) if(q.media?.type==="youtube") list.push({deck:d.split("/")[1],name:(q.title||q.text||"")+(q.sub?" – "+q.sub:""),ids:[].concat(q.media.id,q.media.alt||[])});}
+  const t=document.getElementById("t");
+  t.innerHTML=list.map((x,i)=>`<tr><td>${esc(x.deck)}</td><td>${esc(x.name)}</td><td>${esc(x.ids.join(", "))}</td><td id="s${i}">…</td></tr>`).join("");
+  let bad=0;
+  for(let i=0;i<list.length;i++){
+    let r;for(const id of list[i].ids){r=await check(id);if(r==="ok")break;}
+    const c=document.getElementById("s"+i);
+    if(r==="ok"){c.className="ok";c.textContent="✅ ok"}else{bad++;c.className="bad";c.textContent="❌ "+r}
+    document.getElementById("sum").textContent=`${i+1} av ${list.length} kontrollerade · ${bad} går inte att spela`;
+  }
+  document.getElementById("sum").textContent=`Klart: ${list.length} klipp · ${bad} går inte att spela`;
+};
+function check(id){return new Promise(res=>{
+  const host=document.getElementById("p");host.innerHTML="<div></div>";
+  let done=false;const fin=v=>{if(done)return;done=true;try{pl.destroy()}catch{}res(v)};
+  const pl=new YT.Player(host.firstChild,{videoId:id,width:"100%",height:"100%",playerVars:{mute:1,autoplay:1,controls:0},
+    events:{onError:e=>fin({2:"ogiltigt id",5:"html5-fel",100:"borttaget/privat",101:"inbäddning förbjuden",150:"inbäddning förbjuden"}[e.data]||("fel "+e.data)),
+      onStateChange:e=>{if(e.data===1)fin("ok")}}});
+  setTimeout(()=>fin("ingen uppspelning (timeout)"),9000);
+});}
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body></html>
+=====FIL: tv.html 84e388c0aa3d=====
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Frågesport – TV</title>
+<link rel="stylesheet" href="css/style.css?v=6">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.186/build/three.module.js/+esm",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186/examples/jsm/"
+} }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+</head>
+<body>
+<div class="tv">
+  <header>
+    <div class="brand" style="font-size:3vh">Fråge<b>sport</b> <span class="muted" id="title" style="font-weight:400"></span></div>
+    <div class="muted" id="hdrRight"></div>
+  </header>
+  <div class="main" id="main"></div>
+</div>
+<div class="overlay hidden" id="soundGate">
+  <div class="stack">
+    <div class="huge">🔊</div>
+    <button id="soundBtn" style="font-size:3vh;padding:2vh 4vh">Klicka för att aktivera ljud</button>
+    <p class="muted">Klicka var som helst eller tryck OK på fjärrkontrollen.</p>
+  </div>
+</div>
+<script type="module" src="js/tv.js?v=7"></script>
+<script type="module" src="js/vardar/motor.js?v=3"></script>
+</body>
+</html>
