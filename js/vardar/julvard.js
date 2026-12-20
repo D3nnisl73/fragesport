@@ -5,7 +5,7 @@
 export default {
   id: "julvard",
   name: "Julvärden",
-  voice: { lang: "sv-SE", rate: 0.98, pitch: 0.95, enabled: true },
+  voice: { lang: "sv-SE", rate: 0.98, pitch: 0.95, enabled: true, cloud: "marin" },
 
   // Julstuga bakom hela TV-bilden, nedmörkad så att frågor och rutor syns
   background: { image: "img/jul-bakgrund.webp", dim: 0.5, position: "center" },

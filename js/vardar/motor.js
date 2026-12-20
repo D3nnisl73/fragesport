@@ -3,6 +3,7 @@
 // Motorn sköter pratbubbla, uppläsning (talsyntes), kö och sänkning av klippens volym.
 // Se js/vardar/README.md för hur man skriver ett nytt tillägg.
 import { db, ref, onValue, auth, roomFromUrl, serverNow } from "../common.js";
+import * as cfg from "../config.js";
 
 const STANDARD = "julvard";                      // tillägget som används om inget annat anges
 const params = new URLSearchParams(location.search);
@@ -98,7 +99,8 @@ function showVoice(sv) {
   if (sv) lastSv = sv; else sv = lastSv;
   let el = document.getElementById("vardRost");
   if (!el) { el = document.createElement("div"); el.id = "vardRost"; el.style.cssText = "position:fixed;left:1vh;top:1vh;z-index:99;background:rgba(0,0,0,.75);color:#fff;font:1.8vh system-ui;padding:.8vh 1.2vh;border-radius:1vh;max-width:60vw"; document.body.append(el); }
-  const p = piperState === "klar" ? "🧠 Neural röst (Piper) klar" : piperState === "laddar" ? `🧠 Laddar neural röst… ${piperPct}%` : piperState === "fel" ? "🧠 Neural röst gick inte att starta" : "";
+  const p = provider === "cloud" ? `☁️ OpenAI-röst ${cloudVoice()}: ${cloudState}`
+    : piperState === "klar" ? "🧠 Neural röst (Piper) klar" : piperState === "laddar" ? `🧠 Laddar neural röst… ${piperPct}%` : piperState === "fel" ? "🧠 Neural röst gick inte att starta" : "";
   el.textContent = `${p ? p + " · " : ""}🗣️ Reservröst: ${voice ? voice.name : "ingen svensk röst"}`;
 }
 // ---------- Neural röst (Piper) som körs i webbläsaren ----------
@@ -111,8 +113,7 @@ let piper = null, piperState = "av", piperPct = 0;
 const piperCache = new Map();
 let piperChain = Promise.resolve();
 function wantPiper() {
-  const r = (params.get("rost") || "").toLowerCase();
-  return (!r || r === "piper") && plugin?.voice?.enabled !== false && typeof WebAssembly === "object" && !!navigator.storage?.getDirectory;
+  return provider === "piper" && plugin?.voice?.enabled !== false && typeof WebAssembly === "object" && !!navigator.storage?.getDirectory;
 }
 async function startPiper() {
   if (!wantPiper()) return;
@@ -135,6 +136,35 @@ function piperWav(text) {
   if (piperCache.size > 40) piperCache.delete(piperCache.keys().next().value);
   return piperCache.get(text);
 }
+// ---------- Molnröst (OpenAI) via en egen Cloudflare Worker ----------
+// Nyckeln ligger bara i workern (se tts-worker/). Adressen anges i js/config.js som TTS_URL,
+// eller för test med ?tts=https://... i adressen. ?rost=system = webbläsarens röst, ?rost=piper = Piper.
+// ?rostval=cedar väljer en annan OpenAI-röst (marin, cedar, coral, sage, ash, ballad, verse …).
+const TTS_URL = (params.get("tts") || cfg.TTS_URL || "").replace(/\/$/, "");
+const provider = (() => {
+  const r = (params.get("rost") || "").toLowerCase();
+  if (r === "system") return "system";
+  if (r === "piper") return "piper";
+  return TTS_URL ? "cloud" : "system";
+})();
+let cloudState = "redo", cloudFails = 0;
+const cloudCache = new Map();
+const cloudVoice = () => params.get("rostval") || plugin?.voice?.cloud || "marin";
+function cloudWav(text) {
+  if (cloudFails >= 3) return null;                // tjänsten svarar inte – använd reservrösten resten av kvällen
+  if (!cloudCache.has(text)) {
+    const url = `${TTS_URL}/tts?v=${encodeURIComponent(cloudVoice())}&t=${encodeURIComponent(text)}`;
+    const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 25000);
+    cloudCache.set(text, fetch(url, { signal: ctrl.signal })
+      .then(r => { if (!r.ok) throw new Error("TTS " + r.status); return r.blob(); })
+      .then(b => { cloudFails = 0; cloudState = "fungerar"; if (testMode) showVoice(); return b; })
+      .catch(e => { console.warn("Molnrösten svarade inte", e); cloudFails++; cloudState = "fel (" + e.message + ")"; cloudCache.delete(text); if (testMode) showVoice(); return null; })
+      .finally(() => clearTimeout(to)));
+  }
+  if (cloudCache.size > 60) cloudCache.delete(cloudCache.keys().next().value);
+  return cloudCache.get(text);
+}
+const neuralWav = text => provider === "cloud" ? cloudWav(text) : provider === "piper" ? piperWav(text) : null;
 let piperAudio = null;
 function duck(vol) {
   document.querySelectorAll(".ytbox iframe").forEach(f => {
@@ -146,7 +176,7 @@ let queue = [], speaking = false, hideT = null;
 function say(text) {
   if (!text) return;
   queue.push(String(text));
-  piperWav(String(text));                          // börja räkna fram ljudet direkt
+  neuralWav(String(text));                         // börja ta fram ljudet direkt
   if (!speaking) next();
 }
 function next() {
@@ -162,7 +192,7 @@ function next() {
   const finish = () => { if (done) return; done = true; setTimeout(next, 300); };
   const v = plugin.voice || {};
   const est = Math.min(12000, 1200 + text.length * 70);
-  const wav = v.enabled !== false ? piperWav(text) : null;
+  const wav = v.enabled !== false ? neuralWav(text) : null;
   if (wav) {
     const fail = setTimeout(finish, est + 8000);       // reserv om något hänger sig
     wav.then(blob => {
