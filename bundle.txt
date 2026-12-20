@@ -1,0 +1,586 @@
+=====FIL: js/vardar/motor.js d2d58fbabfe7=====
+// Programledarmotorn. Lyssnar på spelet i Firebase, gör om det till enkla händelser
+// och låter ett utbytbart programledar-tillägg (js/vardar/<namn>.js) bestämma utseende och repliker.
+// Motorn sköter pratbubbla, uppläsning (talsyntes), kö och sänkning av klippens volym.
+// Se js/vardar/README.md för hur man skriver ett nytt tillägg.
+import { db, ref, onValue, auth, roomFromUrl, serverNow } from "../common.js";
+
+const STANDARD = "rolf";                       // tillägget som används om inget annat anges
+const params = new URLSearchParams(location.search);
+const testMode = params.has("vardtest") || params.has("rolftest");
+const code = roomFromUrl();
+
+let plugin = null, figure = null, state = null, players = {}, prevCount = -1, warned = null;
+const lastSaid = {};
+let lastActivity = Date.now();                 // senaste händelse eller replik (för tillägg som busar när det är tyst)
+
+// ---------- Ladda tillägget ----------
+async function loadPlugin(name) {
+  const safe = /^[a-z0-9_-]+$/i.test(name || "") ? name : STANDARD;
+  try { return (await import(`./${safe}.js?v=${params.get("vv") || 1}`)).default; }
+  catch (e) { console.warn("Kunde inte ladda programledaren", safe, e); return safe === STANDARD ? null : loadPlugin(STANDARD); }
+}
+
+// ---------- Studio: valfri bakgrundsbild bakom hela TV-bilden ----------
+// background: { image: "img/x.webp", dim: 0.45, position: "center" }
+// dim (0–1) mörkar ner bilden så att texten ovanpå går att läsa.
+function studioCss(bg) {
+  if (!bg?.image) return "";
+  const d = Math.min(1, Math.max(0, bg.dim ?? 0.45));
+  return `body.hasStudio { background: linear-gradient(rgba(6,9,18,${d}), rgba(6,9,18,${Math.min(1, d + 0.15)})),
+  url("${bg.image}") ${bg.position || "center"} / cover no-repeat fixed #0b0f1a; }`;
+}
+
+// ---------- Scen: figurens plats och pratbubblan ----------
+function mountStage(p) {
+  const lay = { width: "24vh", right: "1.5vh", bottom: "0", bubbleRight: "25vh", bubbleBottom: "18vh", reserve: "26vh", ...(p.layout || {}) };
+  document.head.insertAdjacentHTML("beforeend", `<style>
+body.hasHost .tv { padding-right: ${lay.reserve}; }
+#vard { position: fixed; right: ${lay.right}; bottom: ${lay.bottom}; width: ${lay.width}; z-index: 5; pointer-events: none; }
+#vard.hidden, #vardSay.hidden { display: none; }
+#vardSay { position: fixed; right: ${lay.bubbleRight}; bottom: ${lay.bubbleBottom}; max-width: 52vh; z-index: 6; background: #fff; color: #10142a;
+  border-radius: 2.4vh; padding: 1.6vh 2.2vh; font-size: 2.6vh; font-weight: 700; line-height: 1.3; box-shadow: 0 1vh 4vh rgba(0,0,0,.4);
+  opacity: 0; transform: translateY(1vh); transition: opacity .3s, transform .3s; }
+#vardSay.on { opacity: 1; transform: none; }
+#vardSay::after { content: ""; position: absolute; right: -1.6vh; bottom: 2.4vh; border: 1vh solid transparent; border-left: 1.8vh solid #fff; }
+${studioCss(p.background)}
+${p.css || ""}
+</style>`);
+  document.body.insertAdjacentHTML("beforeend", `<div id="vardSay" class="hidden"></div><div id="vard" class="hidden"></div>`);
+  const root = document.getElementById("vard");
+  const api = { say: t => say(t), isSpeaking: () => speaking, sinceActivity: () => Date.now() - lastActivity };
+  const f = p.mount?.(root, api) || {};
+  return { root, bubble: document.getElementById("vardSay"), talk: f.talk || (() => {}), mood: f.mood || (() => {}) };
+}
+
+// ---------- Repliker ----------
+const fill = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
+function lineFor(event, data) {
+  if (plugin.line) { const t = plugin.line(event, data); if (t !== undefined) return t; } // tillägget kan ta över helt
+  const list = plugin.lines?.[event];
+  if (!list) return null;
+  if (typeof list === "function") return list(data);
+  const opts = list.length > 1 ? list.filter(l => l !== lastSaid[event]) : list;
+  const l = opts[Math.floor(Math.random() * opts.length)];
+  lastSaid[event] = l;
+  return fill(l, data);
+}
+function emit(event, data = {}) {
+  if (!plugin || !state?.auto) return;
+  lastActivity = Date.now();
+  try { plugin.onEvent?.(event, data, figure); } catch (e) { console.warn(e); }
+  const t = lineFor(event, data);
+  (Array.isArray(t) ? t : [t]).forEach(say);
+}
+
+// ---------- Röst och kö ----------
+let voice = null;
+function pickVoice() {
+  const v = plugin?.voice || {}, vs = window.speechSynthesis?.getVoices?.() || [];
+  const lang = v.lang || "sv-SE";
+  voice = (v.prefer && vs.find(x => v.prefer.test(x.name) && x.lang.startsWith(lang.slice(0, 2))))
+    || vs.find(x => x.lang.replace("_", "-").toLowerCase().startsWith(lang.slice(0, 2).toLowerCase())) || null;
+}
+function duck(vol) {
+  document.querySelectorAll(".ytbox iframe").forEach(f => {
+    try { f.contentWindow.postMessage(JSON.stringify({ event: "command", func: "setVolume", args: [vol] }), "*"); } catch { /* */ }
+  });
+  document.querySelectorAll(".ytbox audio, .ytbox video").forEach(a => { a.volume = vol / 100; });
+}
+let queue = [], speaking = false, hideT = null;
+function say(text) {
+  if (!text) return;
+  queue.push(String(text));
+  if (!speaking) next();
+}
+function next() {
+  const text = queue.shift();
+  if (!text) {
+    speaking = false; figure.talk(false); duck(100);
+    hideT = setTimeout(() => figure.bubble.classList.remove("on"), 2500); return;
+  }
+  speaking = true; clearTimeout(hideT); lastActivity = Date.now();
+  figure.bubble.textContent = text; figure.bubble.classList.add("on");
+  figure.talk(true); duck(25);
+  let done = false;
+  const finish = () => { if (done) return; done = true; setTimeout(next, 300); };
+  const v = plugin.voice || {};
+  const est = Math.min(12000, 1200 + text.length * 70);
+  try { plugin.onSpeak?.(text, { rate: v.rate ?? 1, ms: est - 1200 }); } catch (e) { console.warn(e); }
+  if (v.enabled !== false && "speechSynthesis" in window) {
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = v.lang || "sv-SE"; if (voice) u.voice = voice;
+      u.rate = v.rate ?? 1; u.pitch = v.pitch ?? 1;
+      u.onend = finish; u.onerror = finish;
+      speechSynthesis.speak(u);
+    } catch { /* bara pratbubbla */ }
+  }
+  setTimeout(finish, est + 1500); // reserv om rösten saknas
+}
+function shutUp() { queue = []; try { speechSynthesis.cancel(); } catch { /* */ } try { plugin?.onStop?.(); } catch { /* */ } }
+
+// ---------- Från speltillstånd till händelser ----------
+const plist = () => Object.values(players).filter(p => p && p.name);
+function show(on) {
+  document.body.classList.toggle("hasHost", on);
+  document.body.classList.toggle("hasStudio", on && !!plugin.background?.image);
+  figure.root.classList.toggle("hidden", !on);
+  figure.bubble.classList.toggle("hidden", !on);
+}
+function onState(prev, st) {
+  show(!!st.auto);
+  if (!st.auto) { shutUp(); figure.bubble.classList.remove("on"); return; }
+  const ph = st.phase, newQ = !prev || prev.qKey !== st.qKey, newPh = !prev || prev.phase !== ph;
+  const tl = st.mode === "timeline", turn = tl && st.variant === "turn";
+  const n = (st.qIndex ?? 0) + 1, total = st.total ?? st.count ?? null;
+  if (ph === "lobby") return;
+  if ((ph === "media" || ph === "question") && (newQ || newPh) && st.step !== "steal") {
+    if (!newQ && prev?.phase === "media") return;          // samma fråga, bara svarsdelen startar
+    if (prev?.phase === "lobby") emit("start", { players: plist().map(p => p.name) });
+    if (tl) {
+      emit("card", { n, total, clue: st.question?.text || "" });
+      if (turn) emit("turn", { active: st.activeName });
+    } else emit("question", { n, total, text: st.question?.text || "", options: st.question?.options || [] });
+    return;
+  }
+  if (ph === "question" && st.step === "steal" && prev?.step !== "steal")
+    return emit("steal", { stealer: st.stealerName, active: st.activeName });
+  if (ph === "reveal" && newPh) {
+    const r = st.reveal || {};
+    if (turn) {
+      emit(r.how === "steal" ? "turnSteal" : r.how === "active" ? "turnActive" : "turnNone", { year: r.year, got: r.got, active: st.activeName });
+    } else if (tl) {
+      const ok = st.okCount ?? 0, all = plist().length;
+      emit(ok === 0 ? "tlNoneRight" : ok >= all ? "tlAllRight" : "tlSomeRight", { year: r.year, ok, all });
+    } else {
+      emit("qReveal", { answer: st.question?.options?.[st.correct] ?? "", lead: st.leaderboard?.[0]?.name || "ingen" });
+    }
+    if (st.winner) emit("winner", { name: st.winner });
+    return;
+  }
+  if (ph === "final" && newPh) {
+    const w = st.leaderboard?.[0]?.name;
+    if (w && !prev?.winner) emit("winner", { name: w });
+    emit("final", { winner: w || "", leaderboard: st.leaderboard || [] });
+  }
+}
+function onPlayers() {
+  const list = plist();
+  if (state?.auto && state.phase === "lobby" && list.length > prevCount && prevCount >= 0)
+    emit("hello", { name: list[list.length - 1].name, count: list.length });
+  prevCount = list.length;
+}
+
+// ---------- Start ----------
+(async () => {
+  plugin = await loadPlugin(params.get("vard") || STANDARD);
+  if (!plugin) return;
+  figure = mountStage(plugin);
+  if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+
+  setInterval(() => {                                   // "fem sekunder kvar"
+    if (!state?.auto || state.phase !== "question" || !state.startAt || warned === state.qKey) return;
+    const left = state.startAt + state.duration * 1000 - serverNow();
+    if (left < 5500 && left > 3000) { warned = state.qKey; emit("hurry", { seconds: 5 }); }
+  }, 500);
+
+  if (testMode) {                                       // tv.html?vardtest – klicka för att gå igenom alla händelser
+    state = { auto: true }; show(true);
+    const demo = [["start", {}], ["hello", { name: "Anna", count: 2 }], ["card", { n: 1, clue: "Första mobilen med kamera" }],
+      ["turn", { active: "Anna" }], ["hurry", { seconds: 5 }], ["steal", { stealer: "Erik", active: "Anna" }],
+      ["turnSteal", { year: 2000, got: "Erik", active: "Anna" }], ["tlSomeRight", { year: 1985, ok: 2, all: 4 }],
+      ["question", { n: 3, text: "Vilken planet är störst?" }], ["qReveal", { answer: "Jupiter", lead: "Lisa" }],
+      ["winner", { name: "Lisa" }], ["final", { winner: "Lisa" }]];
+    Object.keys(plugin.gags || {}).forEach(g => demo.push(["gag", g]));   // tilläggets hyss kommer sist i demon
+    let i = 0;
+    document.addEventListener("pointerdown", () => {
+      const [e, d] = demo[i++ % demo.length]; shutUp();
+      if (e === "gag") { lastActivity = Date.now(); plugin.gags[d](); } else emit(e, d);
+    });
+    return;
+  }
+  if (!code) return;
+  await auth.authStateReady();
+  while (!auth.currentUser) await new Promise(r => setTimeout(r, 200));
+  onValue(ref(db, `rooms/${code}/players`), s => { players = s.val() || {}; onPlayers(); });
+  onValue(ref(db, `rooms/${code}/state`), s => { const prev = state; state = s.val(); if (state) onState(prev, state); });
+})();
+=====FIL: js/vardar/julvard3d.js 06ab90e8648f=====
+// Programledar-tillägg: "Julvärden 3D" – en levande 3D-julvärd i en inramad ruta (bild-i-bild).
+// Rör munnen efter vad han säger, byter min, gestikulerar och hittar på hyss:
+// knackar på TV-rutan, kastar snöboll på skärmen, tittar in från kanten och somnar när det är tyst.
+// Bygger på TalkingHead (MIT, github.com/met4citizen/TalkingHead) och three.js. Kräver import map i tv.html.
+// 3D-modellen "avatarsdk.glb" kommer från TalkingHead-projektet och får användas privat (icke-kommersiellt).
+// Testa på: tv.html?vardtest&vard=julvard3d  (klicka för repliker – hyssen kommer sist i varvet)
+import * as THREE from "three";
+
+const LIB = "https://cdn.jsdelivr.net/gh/met4citizen/TalkingHead@1.8.2/";
+const AVATAR = LIB + "avatars/avatarsdk.glb";
+const FALLBACK_IMG = "img/julvard-figur.webp";
+
+let head = null, root = null, api = null, stage = null, ready = false, asleep = false, gagBusy = false;
+let audioCtx = null;
+
+// ---------- Ljud (syntetiserat, inga filer) ----------
+function ctx() {
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === "suspended") audioCtx.resume(); } catch { /* */ }
+  return audioCtx;
+}
+function knockSound(when = 0) {
+  const a = ctx(); if (!a) return;
+  const t = a.currentTime + when, len = 0.09;
+  const buf = a.createBuffer(1, a.sampleRate * len, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 6);
+  const src = a.createBufferSource(); src.buffer = buf;
+  const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 900;
+  const g = a.createGain(); g.gain.value = 0.9;
+  src.connect(lp).connect(g).connect(a.destination); src.start(t);
+}
+function whoosh(dur = 0.6) {
+  const a = ctx(); if (!a) return;
+  const buf = a.createBuffer(1, a.sampleRate * dur, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / d.length) * 0.35;
+  const src = a.createBufferSource(); src.buffer = buf;
+  const bp = a.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.setValueAtTime(400, a.currentTime);
+  bp.frequency.linearRampToValueAtTime(2200, a.currentTime + dur);
+  src.connect(bp).connect(a.destination); src.start();
+}
+function splatSound() {
+  const a = ctx(); if (!a) return;
+  const len = 0.25, buf = a.createBuffer(1, a.sampleRate * len, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+  const src = a.createBufferSource(); src.buffer = buf;
+  const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1400;
+  src.connect(lp).connect(a.destination); src.start();
+}
+
+// ---------- Hjälpare ----------
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const pickOne = l => l[Math.floor(Math.random() * l.length)];
+function setMood(m) { try { head?.setMood(m); } catch { /* */ } }
+function gesture(g, dur = 2.5) { try { head?.playGesture(g, dur, Math.random() < 0.5); } catch { /* */ } }
+function emoji(e) { try { head?.speakEmoji(e); } catch { /* */ } }
+function wake() {
+  if (!asleep) return;
+  asleep = false; root?.classList.remove("sleep");
+  try { head.setFixedValue("eyeBlinkLeft", null); head.setFixedValue("eyeBlinkRight", null); } catch { /* */ }
+  setMood("happy"); emoji("😮");
+  setTimeout(() => setMood("neutral"), 2500);
+}
+
+// Svensk text till ungefärliga finska ljud – räcker för att munnen ska röra sig rimligt
+function toFi(s) {
+  return s.toLowerCase().replace(/å/g, "o").replace(/c/g, "k").replace(/q/g, "k").replace(/w/g, "v")
+    .replace(/x/g, "ks").replace(/z/g, "s").replace(/é/g, "e").replace(/[^a-zäöü0-9\s'-]/g, " ");
+}
+
+// ---------- Hyss ----------
+const gags = {
+  // Knackar på TV-rutan inifrån
+  async knock() {
+    if (gagBusy || !ready) return; gagBusy = true; wake();
+    setMood("happy");
+    try { head.setView("head", { cameraDistance: -0.35 }); } catch { /* */ }
+    await wait(500);
+    for (let i = 0; i < 3; i++) {
+      knockSound(); root.classList.remove("knock"); void root.offsetWidth; root.classList.add("knock");
+      addKnuckleMark(); await wait(330);
+    }
+    api.say(pickOne(["Hallå? Hör ni mig där ute?", "Knack knack! Är det någon hemma?", "Glaset är visst kallt. Släpp in mig vid brasan!",
+      "Jag har fastnat i rutan igen. Typiskt."]));
+    await wait(1800);
+    try { head.setView("upper"); } catch { /* */ }
+    setMood("neutral"); gagBusy = false;
+  },
+
+  // Kastar en snöboll som smetar ut på skärmen
+  async snowball() {
+    if (gagBusy) return; gagBusy = true; wake();
+    gesture("handup", 1.4); await wait(700);
+    const from = root.getBoundingClientRect();
+    const tx = innerWidth * (0.2 + Math.random() * 0.4), ty = innerHeight * (0.15 + Math.random() * 0.45);
+    const ball = document.createElement("div"); ball.className = "jv-ball";
+    ball.style.left = (from.left + from.width * 0.4) + "px"; ball.style.top = (from.top + from.height * 0.3) + "px";
+    document.body.appendChild(ball); whoosh(0.55);
+    await wait(30);
+    ball.style.transform = `translate(${tx - from.left - from.width * 0.4}px, ${ty - from.top - from.height * 0.3}px) scale(3.2)`;
+    await wait(560);
+    ball.remove(); splatSound();
+    const splat = document.createElement("div"); splat.className = "jv-splat";
+    splat.style.left = tx + "px"; splat.style.top = ty + "px";
+    document.body.appendChild(splat);
+    setMood("happy"); emoji("😂");
+    api.say(pickOne(["Hoppsan! Den slank iväg.", "Fullträff! Någon får torka av TV:n sen.", "Ojdå. Det där var inte jag."]));
+    setTimeout(() => splat.classList.add("melt"), 3500);
+    setTimeout(() => splat.remove(), 7000);
+    await wait(2500); setMood("neutral"); gagBusy = false;
+  },
+
+  // Försvinner ner ur rutan och tittar sedan upp igen
+  async peek() {
+    if (gagBusy) return; gagBusy = true; wake();
+    stage.classList.add("gone"); await wait(1600);
+    stage.classList.remove("gone"); stage.classList.add("peek"); await wait(900);
+    setMood("happy");
+    api.say(pickOne(["Tittut! Trodde ni att jag gått hem?", "Jag var bara och hämtade mer glögg.", "Tittut!"]));
+    await wait(1300); stage.classList.remove("peek");
+    await wait(800); setMood("neutral"); gagBusy = false;
+  },
+
+  // Somnar tills något händer
+  async sleep() {
+    if (gagBusy || asleep) return;
+    asleep = true; root.classList.add("sleep");
+    setMood("sleep");
+    try { head.setFixedValue("eyeBlinkLeft", 1, 1500); head.setFixedValue("eyeBlinkRight", 1, 1500); } catch { /* */ }
+  }
+};
+
+function addKnuckleMark() {
+  const m = document.createElement("div"); m.className = "jv-knuck";
+  m.style.left = (35 + Math.random() * 30) + "%"; m.style.top = (30 + Math.random() * 30) + "%";
+  root.querySelector(".jv-glass").appendChild(m);
+  setTimeout(() => m.remove(), 1600);
+}
+
+// Busar av sig själv när det är tyst: hyss efter 35–60 s, somnar efter 100 s
+let nextGagAt = 45000;
+setInterval(() => {
+  if (!api || !ready || gagBusy || api.isSpeaking() || document.body.classList.contains("hasHost") === false) return;
+  const idle = api.sinceActivity();
+  if (idle > 100000) { gags.sleep(); return; }
+  if (!asleep && idle > nextGagAt) {
+    nextGagAt = idle + 35000 + Math.random() * 25000;
+    pickOne([gags.knock, gags.snowball, gags.peek])();
+  }
+  if (idle < 2000) nextGagAt = 35000 + Math.random() * 25000;
+}, 1000);
+
+// ---------- 3D ----------
+async function load3D(canvasBox, loader) {
+  if (!window.WebGLRenderingContext) throw new Error("Ingen WebGL");
+  const { TalkingHead } = await import(LIB + "modules/talkinghead.mjs");
+  head = new TalkingHead(canvasBox, {
+    ttsEndpoint: null, lipsyncModules: ["fi"], lipsyncLang: "fi",
+    cameraView: "upper", cameraRotateEnable: false, modelFPS: 24, modelPixelRatio: Math.min(1.5, devicePixelRatio || 1),
+    avatarMood: "neutral", avatarIdleEyeContact: 0.6, avatarSpeakingEyeContact: 0.8,
+    lightAmbientIntensity: 2.2, lightDirectColor: 0xffc890, lightDirectIntensity: 24,
+    lightSpotIntensity: 6, lightSpotColor: 0xff7a3d   // varmt ljus från brasan
+  });
+  await head.showAvatar({
+    url: AVATAR, body: "M", avatarMood: "neutral", lipsyncLang: "fi",
+    retarget: { Neck: { z: -0.01, rx: -0.15 }, Neck1: { z: -0.01, rx: -0.15 }, Neck2: { z: -0.01, rx: -0.15 },
+      LeftShoulder: { rz: -0.3 }, RightShoulder: { rz: 0.3 }, scaleToEyesLevel: 1.0, origin: { y: -0.1 } },
+    baseline: { headRotateX: -0.04, eyeBlinkLeft: 0.05, eyeBlinkRight: 0.05 }
+  }, ev => {
+    if (ev.lengthComputable) loader.textContent = `Julvärden klär på sig… ${Math.round(ev.loaded / ev.total * 100)} %`;
+  });
+  dressUp();
+}
+
+// Vinröd sammetskavaj och tomteluva
+function dressUp() {
+  const arm = head.armature;
+  arm.traverse(o => {
+    if (o.isMesh && o.name === "outfit_top") {
+      const m = o.material.clone(); m.map = null; m.color = new THREE.Color(0x5a0f1c);
+      m.roughness = 0.85; m.metalness = 0; m.sheen = 1; m.sheenColor = new THREE.Color(0x9a2a3a);
+      m.needsUpdate = true; o.material = m;
+    }
+    if (o.isMesh && o.name === "outfit_bottom") {
+      const m = o.material.clone(); m.map = null; m.color = new THREE.Color(0x141a2c); m.needsUpdate = true; o.material = m;
+    }
+  });
+  const headBone = arm.getObjectByName("Head");
+  if (!headBone) return;
+  const hat = new THREE.Group();
+  const red = new THREE.MeshStandardMaterial({ color: 0xc4161c, roughness: 0.8 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xf5f5f0, roughness: 1 });
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.26, 24, 1, true), red);
+  cone.position.set(0, 0.13, 0); cone.rotation.z = 0.0;
+  const tip = new THREE.Group(); tip.position.set(0, 0.26, 0); tip.rotation.z = -0.9;     // luvan viker sig åt sidan
+  const tipCone = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 16), red); tipCone.position.set(0, 0.06, 0);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), white); ball.position.set(0, 0.14, 0);
+  tip.add(tipCone, ball); cone.add(tip); tip.position.set(0, 0.11, 0);
+  const brim = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.028, 12, 32), white); brim.rotation.x = Math.PI / 2;
+  hat.add(cone, brim);
+  hat.position.set(0, 0.14, -0.01); hat.rotation.set(-0.15, 0, 0.12);
+  headBone.add(hat);
+  // Benet kan vara skalat (centimeter i stället för meter) – anpassa luvan efter det
+  const s = new THREE.Vector3(); headBone.getWorldScale(s);
+  if (s.y > 0 && Math.abs(s.y - 1) > 0.01) hat.scale.setScalar(1 / s.y);
+}
+
+// ---------- Tillägget ----------
+export default {
+  id: "julvard3d",
+  name: "Julvärden 3D",
+  voice: { lang: "sv-SE", rate: 1.0, pitch: 0.92, enabled: true },
+  background: { image: "img/jul-bakgrund.webp", dim: 0.5, position: "center" },
+
+  // Ruta nere till höger, pratbubblan till vänster om den
+  layout: { width: "34vh", right: "2.5vh", bottom: "2.5vh", bubbleRight: "39vh", bubbleBottom: "24vh", reserve: "38vh" },
+
+  css: `
+#vard { pointer-events: none; }
+#vard .jv-stage { position: relative; width: 100%; aspect-ratio: 4 / 5; transition: transform .6s cubic-bezier(.5,-0.4,.5,1.4); }
+#vard .jv-stage.gone { transform: translateY(125%); }
+#vard .jv-stage.peek { transform: translateY(0) rotate(-6deg); transition-duration: .9s; }
+#vard .jv-frame { position: absolute; inset: 0; border-radius: 2.4vh; overflow: hidden;
+  background: url("img/jul-bakgrund.webp") 52% 62% / 420% auto no-repeat, #2a1810;
+  border: .7vh solid #d4af37; box-shadow: 0 0 0 .3vh #6b4e12, 0 2vh 5vh rgba(0,0,0,.6), inset 0 0 4vh rgba(0,0,0,.5); }
+#vard .jv-frame::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 30%, transparent 40%, rgba(20,8,4,.55)); z-index: 1; pointer-events: none; }
+#vard .jv-canvas { position: absolute; inset: 0; z-index: 2; }
+#vard .jv-canvas canvas { width: 100% !important; height: 100% !important; }
+#vard .jv-glass { position: absolute; inset: 0; z-index: 3; border-radius: 1.8vh;
+  background: linear-gradient(135deg, rgba(255,255,255,.12) 0%, transparent 30%, transparent 70%, rgba(255,255,255,.06) 100%); }
+#vard .jv-fallback { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0;
+  transform: scale(2.1); transform-origin: 50% 8%; }
+#vard .jv-load { position: absolute; inset: auto 0 18% 0; z-index: 4; text-align: center; color: #fff; font-size: 1.8vh; text-shadow: 0 .2vh .6vh #000; }
+#vard .jv-name { position: absolute; left: 50%; bottom: -1.6vh; transform: translateX(-50%); z-index: 5; white-space: nowrap;
+  background: linear-gradient(180deg, #c4161c, #7d0d12); color: #fff; font-weight: 800; letter-spacing: .2vh;
+  font-size: 1.9vh; padding: .7vh 2.2vh; border-radius: 99px; border: .3vh solid #d4af37; box-shadow: 0 .6vh 1.6vh rgba(0,0,0,.5); }
+#vard .jv-garland { position: absolute; left: -3%; right: -3%; top: -2.2vh; height: 4.4vh; z-index: 5;
+  background: radial-gradient(circle at 10% 50%, #e5484d 0 .55vh, transparent .6vh), radial-gradient(circle at 30% 60%, #f5c542 0 .5vh, transparent .55vh),
+    radial-gradient(circle at 52% 45%, #e5484d 0 .55vh, transparent .6vh), radial-gradient(circle at 73% 58%, #f5c542 0 .5vh, transparent .55vh),
+    radial-gradient(circle at 92% 48%, #e5484d 0 .55vh, transparent .6vh),
+    repeating-radial-gradient(ellipse at 50% 50%, #1f5a2a 0 .5vh, #2f7a3a .5vh 1vh); border-radius: 99px; opacity: .97; }
+#vard.knock .jv-stage { animation: jvKnock .3s ease-out; }
+#vard .jv-knuck { position: absolute; width: 5vh; height: 5vh; border-radius: 50%; transform: translate(-50%,-50%);
+  background: radial-gradient(circle, rgba(255,255,255,.55), rgba(255,255,255,.1) 45%, transparent 65%); animation: jvRipple 1.6s ease-out forwards; }
+#vard .jv-zzz { position: absolute; right: 18%; top: 8%; z-index: 6; font-size: 3vh; font-weight: 900; color: #fff; opacity: 0; text-shadow: 0 .2vh .8vh #000; }
+#vard.sleep .jv-zzz { animation: jvZzz 2.4s ease-in-out infinite; }
+#vard.sleep .jv-stage { filter: brightness(.8) saturate(.8); }
+.jv-ball { position: fixed; z-index: 7; width: 3vh; height: 3vh; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 35% 35%, #fff, #dfe8f0 60%, #a9b8c8); box-shadow: 0 .5vh 1.5vh rgba(0,0,0,.4);
+  transition: transform .55s cubic-bezier(.3,.6,.4,1); }
+.jv-splat { position: fixed; z-index: 7; width: 22vh; height: 18vh; transform: translate(-50%,-50%) scale(.2); pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, #fff 0 22%, rgba(255,255,255,.95) 30%, transparent 31%),
+    radial-gradient(circle at 22% 30%, #fff 0 9%, transparent 10%), radial-gradient(circle at 78% 34%, #fff 0 8%, transparent 9%),
+    radial-gradient(circle at 30% 75%, #fff 0 7%, transparent 8%), radial-gradient(circle at 72% 72%, #fff 0 10%, transparent 11%),
+    radial-gradient(circle at 50% 12%, #f4f8fb 0 6%, transparent 7%);
+  filter: drop-shadow(0 .4vh .8vh rgba(0,0,0,.35)); animation: jvSplat .18s ease-out forwards; }
+.jv-splat.melt { animation: jvMelt 3.5s ease-in forwards; }
+@keyframes jvKnock { 0% { transform: translate(0,0) } 25% { transform: translate(-.4vh,.3vh) scale(1.01) } 50% { transform: translate(.3vh,-.2vh) } 100% { transform: translate(0,0) } }
+@keyframes jvRipple { from { opacity: 1; transform: translate(-50%,-50%) scale(.3) } to { opacity: 0; transform: translate(-50%,-50%) scale(2.2) } }
+@keyframes jvZzz { 0% { opacity: 0; transform: translate(0,0) scale(.6) } 30% { opacity: 1 } 100% { opacity: 0; transform: translate(2vh,-5vh) scale(1.3) } }
+@keyframes jvSplat { to { transform: translate(-50%,-50%) scale(1) } }
+@keyframes jvMelt { from { transform: translate(-50%,-50%) scale(1); opacity: 1 } to { transform: translate(-50%,-20%) scale(1,1.4); opacity: 0 } }
+`,
+
+  mount(r, a) {
+    root = r; api = a;
+    root.innerHTML = `<div class="jv-stage">
+      <div class="jv-garland"></div>
+      <div class="jv-frame"><div class="jv-canvas"></div><div class="jv-glass"></div><div class="jv-load">Julvärden klär på sig…</div></div>
+      <div class="jv-zzz">Zzz</div>
+      <div class="jv-name">JULVÄRDEN</div>
+    </div>`;
+    stage = root.querySelector(".jv-stage");
+    const box = root.querySelector(".jv-canvas"), loader = root.querySelector(".jv-load");
+    load3D(box, loader).then(() => { ready = true; loader.remove(); setMood("happy"); setTimeout(() => setMood("neutral"), 2000); })
+      .catch(e => {                           // ingen WebGL eller modellen gick inte att ladda: visa fotot i rutan
+        console.warn("3D-julvärden kunde inte laddas", e);
+        loader.remove(); box.innerHTML = `<img class="jv-fallback" src="${FALLBACK_IMG}" alt="Julvärden">`;
+        ready = true;
+      });
+    return {
+      talk: on => root.classList.toggle("talk", on),
+      mood: m => setMood(m || "neutral")
+    };
+  },
+
+  // Motorn anropar onSpeak när en replik börjar – då rör vi munnen i samma takt
+  onSpeak(text, { rate, ms }) {
+    wake();
+    if (!head || !ready) return;
+    try {
+      const words = toFi(text).split(/\s+/).filter(Boolean);
+      const total = Math.max(800, ms / (rate || 1)), chars = words.reduce((n, w) => n + w.length + 1, 0);
+      let t = 0; const wtimes = [], wdurations = [];
+      for (const w of words) { const d = total * (w.length + 1) / chars; wtimes.push(t); wdurations.push(d * 0.85); t += d; }
+      head.speakAudio({ words, wtimes, wdurations }, { lipsyncLang: "fi" });
+      if (Math.random() < 0.45) head.speakWithHands?.(200, 0.6);
+    } catch (e) { console.warn(e); }
+  },
+  onStop() { try { head?.stopSpeaking(); } catch { /* */ } },
+
+  onEvent(event) {
+    wake();
+    if (!head) return;
+    const g = {
+      start: () => { setMood("happy"); gesture("handup", 2); },
+      hello: () => { setMood("happy"); gesture("handup", 1.5); },
+      tlAllRight: () => { setMood("happy"); gesture("thumbup"); },
+      turnActive: () => { setMood("happy"); gesture("thumbup"); },
+      tlNoneRight: () => { setMood("sad"); gesture("shrug"); },
+      turnNone: () => { setMood("sad"); gesture("shrug"); },
+      steal: () => { setMood("fear"); emoji("😮"); },
+      turnSteal: () => { setMood("angry"); emoji("😮"); },
+      winner: () => { setMood("happy"); gesture("thumbup", 3); setTimeout(() => gags.snowball(), 4500); },
+      hurry: () => { gesture("index", 1.5); },
+      final: () => { setMood("love"); gesture("namaste", 2.5); }
+    }[event];
+    if (g) g(); else setMood("neutral");
+    if (!["start", "winner", "final"].includes(event)) setTimeout(() => !asleep && setMood("neutral"), 4000);
+  },
+
+  gags,
+
+  lines: {
+    hello: ["Välkommen {name}! Slå dig ner vid brasan.", "Hej {name}! Glöggen är varm och frågorna redo.", "{name} har anslutit. Nu blir det julstämning på riktigt!"],
+    start: ["God jul och varmt välkomna! Jag sitter här inne i rutan, så ni slipper se mina tofflor.",
+      "Välkomna allihop! Luta er tillbaka, nu tänder vi ljusen och startar spelet.", "Då drar vi igång! Låt bästa julhjärnan vinna."],
+    card: ["Kort {n}. {clue}", "Nästa kort! {clue} Var i tiden hamnar vi?", "Kort nummer {n}: {clue}. Tänk efter noga nu!"],
+    turn: ["{active}, det är din tur vid brasan.", "Varsågod {active}, var lägger du kortet?", "Nu håller vi tummarna för dig, {active}."],
+    question: ["Fråga {n}. {text}", "Nästa fråga: {text}", "Fråga nummer {n}. {text}"],
+    hurry: ["Fem sekunder kvar!", "Skynda er, snart slår klockan!", "Tick tack, fem sekunder till!"],
+    steal: ["Oj! {stealer} försöker sno kortet från {active}!", "Dramatik vid granen! {stealer} utmanar {active}."],
+    tlAllRight: ["Rätt år var {year}. Alla hade rätt! God jul på er!", "{year}! Samtliga satte den. Imponerande!"],
+    tlNoneRight: ["Det var {year}. Ingen hade rätt den här gången.", "{year}! Oj, den var klurig. Nya tag!"],
+    tlSomeRight: ["Rätt år var {year}. {ok} av {all} prickade rätt!", "Det var {year}. {ok} hade rätt, bra jobbat!"],
+    turnActive: ["Rätt! {got} får kortet. Det var {year}.", "Snyggt {got}! {year} stämmer alldeles utmärkt."],
+    turnSteal: ["Stöld! {got} snodde kortet från {active}. Rätt år var {year}.", "{got} tar kortet! {year} var rätt svar."],
+    turnNone: ["Det var {year}. Ingen fick kortet den här gången.", "{year}! Det blev inget kort till någon."],
+    qReveal: ["Rätt svar är {answer}. {lead} leder just nu!", "{answer}! Och i täten har vi {lead}."],
+    winner: ["Grattis {name}! Du är kvällens julmästare!", "Och vinnaren är {name}! Vilken insats! Den här snöbollen är till dig."],
+    final: ["Tack för en mysig kväll och god jul på er allihop!", "Spelet är slut. Tack för att ni var med och spelade!"]
+  }
+};
+=====FIL: tv.html 6ba01563aecb=====
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Frågesport – TV</title>
+<link rel="stylesheet" href="css/style.css?v=6">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.186/build/three.module.js/+esm",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186/examples/jsm/"
+} }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+</head>
+<body>
+<div class="tv">
+  <header>
+    <div class="brand" style="font-size:3vh">Fråge<b>sport</b> <span class="muted" id="title" style="font-weight:400"></span></div>
+    <div class="muted" id="hdrRight"></div>
+  </header>
+  <div class="main" id="main"></div>
+</div>
+<div class="overlay hidden" id="soundGate">
+  <div class="stack">
+    <div class="huge">🔊</div>
+    <button id="soundBtn" style="font-size:3vh;padding:2vh 4vh">Klicka för att aktivera ljud</button>
+    <p class="muted">Klicka var som helst eller tryck OK på fjärrkontrollen.</p>
+  </div>
+</div>
+<script type="module" src="js/tv.js?v=6"></script>
+<script type="module" src="js/vardar/motor.js?v=3"></script>
+</body>
+</html>
