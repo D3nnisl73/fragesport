@@ -76,6 +76,7 @@ function destroyMedia() {
   try { media.yt?.destroy(); } catch { /* ignorera */ }
   try { media.av?.pause(); } catch { /* ignorera */ }
   media.el?.remove();
+  document.querySelectorAll(".ytblocked").forEach(n => n.remove());
   media = { key: null, el: null, yt: null, av: null, replayAtQ: media.replayAtQ };
 }
 
@@ -93,11 +94,27 @@ function ensureMedia(m, key) {
     const target = box.querySelector(".ytbox > div");
     loadYT().then(() => {
       if (media.key !== key) return;
+      // alt = reservklipp: spärrar YouTube inbäddning (fel 101/150) eller saknas klippet provas nästa
+      const ids = [].concat(m.id || [], m.alt || []);
+      let idx = 0;
       media.yt = new YT.Player(target, {
-        videoId: m.id,
+        videoId: ids[0],
         playerVars: { start: m.start || 0, end: m.end || undefined, autoplay: 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1 },
         events: {
-          onReady: e => { e.target.unMute(); e.target.setVolume(100); e.target.playVideo(); setTimeout(() => checkYtPlaying(key), 2500); }
+          onReady: e => { e.target.unMute(); e.target.setVolume(100); e.target.playVideo(); setTimeout(() => checkYtPlaying(key), 2500); },
+          onError: e => {
+            if (media.key !== key) return;
+            if ([2, 5, 100, 101, 150].includes(e.data) && idx < ids.length - 1) {
+              idx++;
+              try { e.target.loadVideoById({ videoId: ids[idx], startSeconds: m.start || 0, endSeconds: m.end || undefined }); e.target.unMute(); e.target.setVolume(100); } catch { /* ignorera */ }
+              return;
+            }
+            const note = document.createElement("div");
+            note.className = "ytblocked";
+            note.innerHTML = `🚫 YouTube låter inte låten spelas här<br><small>Spelledaren kan spela den från mobilen eller gå vidare</small>`;
+            document.querySelectorAll(".ytblocked").forEach(n => n.remove());
+            document.body.append(note);
+          }
         }
       });
     });
@@ -161,7 +178,10 @@ function replayMedia() {
 const isTL = () => state?.mode === "timeline";
 // Tidslinje: TV:n visar en sammanställning (spelare och årtal) i stället för bild/video
 document.head.insertAdjacentHTML("beforeend", `<style>
-#ms.away { position: fixed !important; left: -9999px; top: 0; width: 640px; height: 360px; }
+#ms.away { position: fixed !important; right: 0; bottom: 0; width: 220px; height: 220px; opacity: .01; pointer-events: none; overflow: hidden; }
+.ytbox:has(> .cover) > iframe { position: absolute !important; left: 0 !important; top: 0; width: 100% !important; height: 100% !important; opacity: .01; pointer-events: none; }
+.ytblocked { position: fixed; left: 50%; bottom: 4vh; transform: translateX(-50%); z-index: 50; padding: 2vh 4vh; border-radius: 2vh; background: rgba(127,29,29,.92); border: 2px solid #f87171; font-size: 3vh; font-weight: 800; text-align: center; line-height: 1.35; }
+.ytblocked small { font-size: 2.2vh; font-weight: 600; opacity: .85; }
 .tlb { display: flex; flex-direction: column; gap: 1.2vh; max-width: 150vh; width: 100%; margin: 0 auto; }
 .tlr { display: grid; grid-template-columns: 26vh 1fr 14vh; align-items: center; gap: 2vh; background: var(--panel2); border: 1px solid var(--line); border-radius: 1.6vh; padding: 1.2vh 2vh; }
 .tlr.on { border-color: var(--accent2); box-shadow: 0 0 0 .4vh var(--accent2) inset; }
