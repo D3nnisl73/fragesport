@@ -17,12 +17,12 @@ const esc=s=>String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt
 let list=[];
 window.onYouTubeIframeAPIReady=async()=>{
   for(const d of DECKS){const j=await (await fetch(d+"?t="+Date.now())).json();
-    for(const q of (j.questions||j.cards||[])) if(q.media?.type==="youtube") list.push({deck:d.split("/")[1],name:(q.title||q.text||"")+(q.sub?" – "+q.sub:""),id:q.media.id});}
+    for(const q of (j.questions||j.cards||[])) if(q.media?.type==="youtube") list.push({deck:d.split("/")[1],name:(q.title||q.text||"")+(q.sub?" – "+q.sub:""),ids:[].concat(q.media.id,q.media.alt||[])});}
   const t=document.getElementById("t");
-  t.innerHTML=list.map((x,i)=>`<tr><td>${esc(x.deck)}</td><td>${esc(x.name)}</td><td>${esc(x.id)}</td><td id="s${i}">…</td></tr>`).join("");
+  t.innerHTML=list.map((x,i)=>`<tr><td>${esc(x.deck)}</td><td>${esc(x.name)}</td><td>${esc(x.ids.join(", "))}</td><td id="s${i}">…</td></tr>`).join("");
   let bad=0;
   for(let i=0;i<list.length;i++){
-    const r=await check(list[i].id);
+    let r;for(const id of list[i].ids){r=await check(id);if(r==="ok")break;}
     const c=document.getElementById("s"+i);
     if(r==="ok"){c.className="ok";c.textContent="✅ ok"}else{bad++;c.className="bad";c.textContent="❌ "+r}
     document.getElementById("sum").textContent=`${i+1} av ${list.length} kontrollerade · ${bad} går inte att spela`;
