@@ -133,7 +133,7 @@ $("#createBtn").onclick = async () => {
         quiz.pick = Math.min(Math.max(parseInt($("#qCount")?.value) || quiz.pool.length, 1), quiz.pool.length);
         quiz.questions = shuffle([...quiz.pool]).slice(0, quiz.pick);
       }
-      quiz.auto = !!$("#autoHost")?.checked;
+      quiz.auto = false;                               // programledaren är borttagen
       await set(ref(db, `rooms/${code}/state`), lobbyState());
       save(); return openGame();
     }
@@ -268,11 +268,6 @@ function renderControls() {
   if (ph === "reveal") c.append(btn("Visa topplista ▶", () => update(ref(db, `rooms/${code}/state`), { phase: "leaderboard" })));
   if (ph === "reveal" || ph === "leaderboard") c.append(btn(last ? "Visa slutresultat 🏆" : (isTL() ? "Nästa kort ▶" : "Nästa fråga ▶"), () => last ? finish() : goQuestion(i + 1), ph === "reveal" ? "ghost" : ""));
   if (ph === "final") c.append(btn(isTL() ? "Spela igen med samma kort" : quiz.pool && quiz.pick < quiz.pool.length ? "Spela igen med nya slumpade frågor" : "Spela igen med samma frågor", restart, "ghost"));
-  // Programledaren på TV:n: slå på/av, och gå vidare automatiskt efter att svaret visats
-  c.append(btn(quiz.auto ? "🎙️ Programledare: på" : "🎙️ Programledare: av", async () => {
-    quiz.auto = !quiz.auto; save();
-    await update(ref(db, `rooms/${code}/state`), { auto: quiz.auto });
-  }, "ghost"));
   clearTimeout(autoNext);
   if (quiz.auto && ph === "reveal") {
     const key = state.qKey;
