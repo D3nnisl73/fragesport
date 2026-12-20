@@ -178,11 +178,11 @@ async function load3D(canvasBox, loader) {
   await head.showAvatar(conf, ev => {
     if (ev.lengthComputable) loader.textContent = `Julvärden klär på sig… ${Math.round(ev.loaded / ev.total * 100)} %`;
   });
-  // Standardmodellen får kavaj och luva. En egen modell visas som den är (?luva=1 lägger på luvan ändå).
+  // Standardmodellen får vinröd kavaj. En egen modell visas som den är. ?luva=1 lägger på en tomteluva.
   if (!av.own) dressUp(); else if (params.get("luva") === "1") dressUp(true);
 }
 
-// Vinröd sammetskavaj och tomteluva
+// Vinröd sammetskavaj (och tomteluva bara med ?luva=1)
 function dressUp(hatOnly = false) {
   const arm = head.armature;
   if (!hatOnly) arm.traverse(o => {
@@ -195,6 +195,7 @@ function dressUp(hatOnly = false) {
       const m = o.material.clone(); m.map = null; m.color = new THREE.Color(0x141a2c); m.needsUpdate = true; o.material = m;
     }
   });
+  if (params.get("luva") !== "1") return;       // ingen tomteluva, om inte ?luva=1
   const headBone = arm.getObjectByName("Head");
   if (!headBone) return;
   const hat = new THREE.Group();
