@@ -50,7 +50,7 @@ function unlockSound(e) {
   if (wasOff && e) beep();
   $("#soundGate").classList.add("hidden");
   const r = gateResolve; gateResolve = null; r && r();
-  try { media.yt?.unMute?.(); } catch { /* ignorera */ }
+  try { media.yt?.unMute?.(); media.yt?.setVolume?.(100); } catch { /* ignorera */ }
   setSound(true);
 }
 document.addEventListener("pointerdown", unlockSound, true);
@@ -72,12 +72,63 @@ function loadYT() {
   return ytReady;
 }
 
+// En enda YouTube-spelare för hela spelet. Den skapas en gång och byter bara klipp mellan korten,
+// så att webbläsaren inte stänger av ljudet för varje ny fråga (nya spelare startar ofta tysta).
+// Spelaren ligger i en egen ruta över sidan: nästan osynlig i ett hörn, eller över mediarutan när videon ska synas.
+const yt = { p: null, ready: null, key: null, m: null, ids: [], idx: 0 };
+function ytPlayer() {
+  if (yt.ready) return yt.ready;
+  const host = document.createElement("div");
+  host.id = "ythost"; host.className = "parked"; host.innerHTML = '<div id="ytframe"></div>';
+  document.body.append(host);
+  yt.ready = loadYT().then(() => new Promise(res => {
+    yt.p = new YT.Player("ytframe", {
+      width: "100%", height: "100%",
+      playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1 },
+      events: { onReady: () => res(yt.p), onError: ytError }
+    });
+  }));
+  return yt.ready;
+}
+function ytLoad() {
+  const m = yt.m;
+  try {
+    yt.p.loadVideoById({ videoId: yt.ids[yt.idx], startSeconds: m.start || 0, endSeconds: m.end || undefined });
+    yt.p.unMute(); yt.p.setVolume(100);
+  } catch { /* ignorera */ }
+}
+function ytError(e) {
+  if (!yt.key || media.key !== yt.key) return;
+  // alt = reservklipp: spärrar YouTube inbäddning (fel 101/150) eller saknas klippet provas nästa
+  if ([2, 5, 100, 101, 150].includes(e.data) && yt.idx < yt.ids.length - 1) { yt.idx++; ytLoad(); return; }
+  const note = document.createElement("div");
+  note.className = "ytblocked";
+  note.innerHTML = `🚫 YouTube låter inte låten spelas här<br><small>Spelledaren kan spela den från mobilen eller gå vidare</small>`;
+  document.querySelectorAll(".ytblocked").forEach(n => n.remove());
+  document.body.append(note);
+}
+function placeYt() {
+  const host = document.getElementById("ythost"); if (!host) return;
+  const slot = media.ytShow && yt.key && media.key === yt.key ? media.el?.querySelector(".ytslot") : null;
+  const r = slot && slot.isConnected && !ms.classList.contains("away") && !qv.classList.contains("hidden") ? slot.getBoundingClientRect() : null;
+  if (r && r.width > 10 && r.height > 10) {
+    host.className = "shown";
+    Object.assign(host.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+  } else if (host.className !== "parked") {
+    host.className = "parked"; host.removeAttribute("style");
+  }
+}
+window.addEventListener("resize", placeYt);
+setInterval(placeYt, 500);
+
 function destroyMedia() {
-  try { media.yt?.destroy(); } catch { /* ignorera */ }
+  try { if (yt.key) yt.p?.stopVideo(); } catch { /* ignorera */ }
+  yt.key = null;
   try { media.av?.pause(); } catch { /* ignorera */ }
   media.el?.remove();
   document.querySelectorAll(".ytblocked").forEach(n => n.remove());
   media = { key: null, el: null, yt: null, av: null, replayAtQ: media.replayAtQ };
+  placeYt();
 }
 
 // Skapar (eller behåller) mediarutan för aktuell fråga
@@ -90,33 +141,14 @@ function ensureMedia(m, key) {
   if (m.type === "image") {
     box.innerHTML = `<img src="${esc(m.src)}" alt="">`;
   } else if (m.type === "youtube") {
-    box.innerHTML = `<div class="ytbox"><div></div>${m.hide ? '<div class="cover"><span>🎵</span></div>' : ""}</div>`;
-    const target = box.querySelector(".ytbox > div");
-    loadYT().then(() => {
+    box.innerHTML = `<div class="ytbox"><div class="ytslot"></div>${m.hide ? '<div class="cover"><span>🎵</span></div>' : ""}</div>`;
+    media.ytShow = !m.hide;
+    ytPlayer().then(p => {
       if (media.key !== key) return;
-      // alt = reservklipp: spärrar YouTube inbäddning (fel 101/150) eller saknas klippet provas nästa
-      const ids = [].concat(m.id || [], m.alt || []);
-      let idx = 0;
-      media.yt = new YT.Player(target, {
-        videoId: ids[0],
-        playerVars: { start: m.start || 0, end: m.end || undefined, autoplay: 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1 },
-        events: {
-          onReady: e => { e.target.unMute(); e.target.setVolume(100); e.target.playVideo(); setTimeout(() => checkYtPlaying(key), 2500); },
-          onError: e => {
-            if (media.key !== key) return;
-            if ([2, 5, 100, 101, 150].includes(e.data) && idx < ids.length - 1) {
-              idx++;
-              try { e.target.loadVideoById({ videoId: ids[idx], startSeconds: m.start || 0, endSeconds: m.end || undefined }); e.target.unMute(); e.target.setVolume(100); } catch { /* ignorera */ }
-              return;
-            }
-            const note = document.createElement("div");
-            note.className = "ytblocked";
-            note.innerHTML = `🚫 YouTube låter inte låten spelas här<br><small>Spelledaren kan spela den från mobilen eller gå vidare</small>`;
-            document.querySelectorAll(".ytblocked").forEach(n => n.remove());
-            document.body.append(note);
-          }
-        }
-      });
+      yt.key = key; yt.m = m; yt.ids = [].concat(m.id || [], m.alt || []); yt.idx = 0;
+      media.yt = p;
+      ytLoad(); placeYt();
+      setTimeout(() => checkYtPlaying(key), 2500);
     });
   } else if (m.type === "audio" || m.type === "video") {
     const tag = m.type === "audio" ? "audio" : "video";
@@ -179,6 +211,10 @@ const isTL = () => state?.mode === "timeline";
 // Tidslinje: TV:n visar en sammanställning (spelare och årtal) i stället för bild/video
 document.head.insertAdjacentHTML("beforeend", `<style>
 #ms.away { position: fixed !important; right: 0; bottom: 0; width: 220px; height: 220px; opacity: .01; pointer-events: none; overflow: hidden; }
+#ythost { position: fixed; z-index: 3; pointer-events: none; overflow: hidden; background: #000; border-radius: 1.6vh; }
+#ythost.parked { left: auto; top: auto; right: 0; bottom: 0; width: 220px; height: 220px; opacity: .01; }
+#ythost iframe { width: 100%; height: 100%; border: 0; }
+.ytslot { width: 100%; height: 100%; background: #000; }
 .ytbox:has(> .cover) > iframe { position: absolute !important; left: 0 !important; top: 0; width: 100% !important; height: 100% !important; opacity: .01; pointer-events: none; }
 .ytblocked { position: fixed; left: 50%; bottom: 4vh; transform: translateX(-50%); z-index: 50; padding: 2vh 4vh; border-radius: 2vh; background: rgba(127,29,29,.92); border: 2px solid #f87171; font-size: 3vh; font-weight: 800; text-align: center; line-height: 1.35; }
 .ytblocked small { font-size: 2.2vh; font-weight: 600; opacity: .85; }
@@ -220,6 +256,7 @@ function setMedia(m, show) {
   if (!m || !show) { destroyMedia(); return; }
   const el = ensureMedia(m, mk());
   if (el.parentNode !== ms) ms.append(el);
+  requestAnimationFrame(placeYt);
 }
 
 function render() {
@@ -238,6 +275,7 @@ function render() {
 
 function renderLobby() {
   useQ(false);
+  ytPlayer();                                     // skapa YouTube-spelaren redan i lobbyn
   const url = joinUrl(code);
   const names = playerList().map(p => `<span>${esc(p.name)}</span>`).join("");
   ov.innerHTML = `<div class="lobby">
@@ -336,7 +374,7 @@ function renderReveal() {
   useQ(true);
   const q = state.question, m = mediaFor(q);
   qt.textContent = q.text;
-  if (m && media.key === mk() && media.el) media.el.querySelectorAll(".cover").forEach(c => c.remove());
+  if (m && media.key === mk() && media.el) { media.el.querySelectorAll(".cover").forEach(c => c.remove()); media.ytShow = true; placeYt(); }
   else destroyMedia();
   if (isTurn()) {
     const r = state.reveal || {};
