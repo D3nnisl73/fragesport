@@ -19,6 +19,16 @@ async function loadPlugin(name) {
   catch (e) { console.warn("Kunde inte ladda programledaren", safe, e); return safe === STANDARD ? null : loadPlugin(STANDARD); }
 }
 
+// ---------- Studio: valfri bakgrundsbild bakom hela TV-bilden ----------
+// background: { image: "img/x.webp", dim: 0.45, position: "center" }
+// dim (0–1) mörkar ner bilden så att texten ovanpå går att läsa.
+function studioCss(bg) {
+  if (!bg?.image) return "";
+  const d = Math.min(1, Math.max(0, bg.dim ?? 0.45));
+  return `body.hasStudio { background: linear-gradient(rgba(6,9,18,${d}), rgba(6,9,18,${Math.min(1, d + 0.15)})),
+  url("${bg.image}") ${bg.position || "center"} / cover no-repeat fixed #0b0f1a; }`;
+}
+
 // ---------- Scen: figurens plats och pratbubblan ----------
 function mountStage(p) {
   const lay = { width: "24vh", right: "1.5vh", bottom: "0", bubbleRight: "25vh", bubbleBottom: "18vh", reserve: "26vh", ...(p.layout || {}) };
@@ -31,6 +41,7 @@ body.hasHost .tv { padding-right: ${lay.reserve}; }
   opacity: 0; transform: translateY(1vh); transition: opacity .3s, transform .3s; }
 #vardSay.on { opacity: 1; transform: none; }
 #vardSay::after { content: ""; position: absolute; right: -1.6vh; bottom: 2.4vh; border: 1vh solid transparent; border-left: 1.8vh solid #fff; }
+${studioCss(p.background)}
 ${p.css || ""}
 </style>`);
   document.body.insertAdjacentHTML("beforeend", `<div id="vardSay" class="hidden"></div><div id="vard" class="hidden"></div>`);
@@ -107,6 +118,7 @@ function shutUp() { queue = []; try { speechSynthesis.cancel(); } catch { /* */ 
 const plist = () => Object.values(players).filter(p => p && p.name);
 function show(on) {
   document.body.classList.toggle("hasHost", on);
+  document.body.classList.toggle("hasStudio", on && !!plugin.background?.image);
   figure.root.classList.toggle("hidden", !on);
   figure.bubble.classList.toggle("hidden", !on);
 }

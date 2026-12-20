@@ -55,6 +55,7 @@ Filen är en ES-modul som exporterar ett objekt (`export default { ... }`). Se `
 | `name` | nej | Visningsnamn. |
 | `voice` | nej | `{ lang: "sv-SE", rate: 1, pitch: 1, enabled: true, prefer: /Alva/ }`. `rate`/`pitch` styr talsyntesen. `enabled: false` = bara pratbubbla. `prefer` väljer en viss röst om den finns. |
 | `layout` | nej | CSS-längder: `width` (figurens bredd), `right`, `bottom` (placering), `bubbleRight`, `bubbleBottom` (pratbubblans plats), `reserve` (hur mycket spelytan flyttas in från höger). Standard: `24vh`, `1.5vh`, `0`, `25vh`, `18vh`, `26vh`. |
+| `background` | nej | Studiobakgrund bakom hela TV-bilden: `{ image: "img/studio.webp", dim: 0.45, position: "center" }`. `image` är sökvägen räknat från `tv.html`. `dim` (0–1) mörkar ner bilden så att text och rutor ovanpå syns; standard 0.45. Visas bara när programledaren är på. Bilden bör vara 1920×1080, WebP eller JPG, helst under 300 kB. |
 | `css` | nej | CSS-text som läggs in på sidan. Rotelementet heter `#vard` och får klassen `.talk` medan figuren pratar. Ge `@keyframes` unika namn. |
 | `mount(root)` | ja | Bygger figuren i `root` (ett tomt `<div id="vard">`). Ska returnera `{ talk(on), mood(namn) }`. `talk(true/false)` anropas när figuren börjar/slutar prata. `mood` är valfri och anropas bara av tillägget självt via `onEvent`. |
 | `onEvent(event, data, f)` | nej | Anropas vid varje händelse innan repliken sägs. `f` är objektet från `mount`. Används för t.ex. glad/besviken min, konfetti eller en gest. |
@@ -91,6 +92,7 @@ Ordningen under ett spel är ungefär: `hello`… → `start` → (`card` [→ `
 ## Tekniska regler och begränsningar
 
 - **Bara statiska filer.** Ingen byggprocess, inga npm-paket. Vanlig JavaScript (ES-moduler), SVG, CSS. Bilder kan läggas som filer i `js/vardar/` eller `img/` om de behövs, men inbyggd SVG är att föredra (skarp på TV, inga extra filer).
+- **Bilder** (figur och bakgrund) läggs i mappen `img/`. Använd WebP med genomskinlig bakgrund för figuren (ingen ram eller rundade hörn – använd `filter: drop-shadow(...)` för skugga) och håll filerna små: figuren under 100 kB, bakgrunden under 300 kB.
 - **TV:n är ofta en Chromecast** med svag processor. Använd CSS-animationer (transform/opacity), inte tunga canvas-loopar eller stora bilder. Figuren ska se bra ut på 1920×1080 och 1280×720. Använd `vh`-enheter.
 - **Figuren får inte täcka spelet.** Den står nere till höger; spelytan flyttas in med `layout.reserve`. Rotelementet har `pointer-events: none`.
 - **Rösten** är webbläsarens talsyntes (`speechSynthesis`). Chromecast och vissa TV-apparater saknar ofta svensk röst – då visas bara pratbubblan. Håll repliker korta (helst under ~20 ord), eftersom spelet går vidare efter ca 11 sekunder.
