@@ -1,0 +1,44 @@
+=====FIL: ljudtest2.html e471b27db5a2=====
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Ljudtest 2 – dold YouTube-spelare</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#10142a;color:#fff;margin:0;padding:3vh 4vw}
+h1{font-size:4vh;margin:0 0 1vh}p{color:#aab}
+.row{display:flex;gap:2vw;align-items:center;margin:2vh 0;padding:2vh;background:#1b2140;border-radius:12px}
+button{font-size:2.4vh;padding:1.2vh 2.4vh;border-radius:10px;border:0;background:#7c5cff;color:#fff;font-weight:700}
+.res{font-size:2.6vh;font-weight:700;min-width:40vw}
+#vis{width:320px;height:180px}
+#off{position:fixed;left:-9999px;top:0;width:320px;height:180px}
+#behind{position:fixed;right:0;bottom:0;width:200px;height:200px;z-index:-1;opacity:.01}
+</style></head><body>
+<h1>🔊 Ljudtest 2</h1>
+<p>Testar om YouTube-ljud fungerar när spelaren är dold på olika sätt. Tryck på knapparna en i taget. Säg vilka som ger ljud.</p>
+<div class="row"><button data-p="vis">A. Synlig spelare</button><span class="res" id="r-vis">–</span></div>
+<div id="vis"></div>
+<div class="row"><button data-p="off">B. Utanför skärmen (som spelet gör nu)</button><span class="res" id="r-off">–</span></div>
+<div class="row"><button data-p="behind">C. Gömd bakom sidan</button><span class="res" id="r-behind">–</span></div>
+<div class="row"><button id="stop">⏹ Stoppa allt</button></div>
+<div id="off"></div><div id="behind"></div>
+<script>
+const VID="xFrGuyw1V8s", players={};
+const st={"-1":"inte startad","0":"slut","1":"spelar","2":"pausad","3":"buffrar","5":"redo"};
+window.onYouTubeIframeAPIReady=()=>["vis","off","behind"].forEach(id=>{
+  players[id]=new YT.Player(id,{videoId:VID,width:"100%",height:"100%",
+    playerVars:{start:30,controls:0,rel:0,playsinline:1,modestbranding:1,iv_load_policy:3,disablekb:1},
+    events:{onReady:()=>{document.getElementById("r-"+id).textContent="redo"},
+      onError:e=>{document.getElementById("r-"+id).textContent="❌ fel "+e.data}}});
+});
+function stopAll(){Object.values(players).forEach(p=>{try{p.pauseVideo()}catch{}})}
+document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{
+  const id=b.dataset.p,p=players[id],r=document.getElementById("r-"+id);
+  stopAll();
+  try{p.seekTo(30,true);p.unMute();p.setVolume(100);p.playVideo()}catch(e){r.textContent="❌ "+e.message;return}
+  r.textContent="startar…";
+  setTimeout(()=>{let s,m,t;try{s=p.getPlayerState();m=p.isMuted();t=p.getCurrentTime().toFixed(1)}catch{}
+    r.textContent=(s===1&&!m?"✅ spelar":"⚠️ "+(st[s]||s))+(m?" · tystad":"")+" · tid "+t+" s";},3000);
+});
+document.getElementById("stop").onclick=stopAll;
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body></html>
