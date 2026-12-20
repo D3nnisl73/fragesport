@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Klipptest</title>
+<style>body{font-family:system-ui;background:#10142a;color:#fff;padding:16px}#p{position:fixed;right:0;bottom:0;width:240px;height:200px;opacity:.02}</style></head>
+<body><h1>Klipptest</h1><p id="sum">Startar…</p><div id="p"></div>
+<script>
+// Testar YouTube-klipp: spelas de inbäddat? Sparar titel så att man kan se att det är rätt klipp.
+window.RES = {}; window.DONE = false;
+const WANT = 2;
+window.onYouTubeIframeAPIReady = async () => {
+  const f = new URLSearchParams(location.search).get("f");
+  const list = await (await fetch(f + "?t=" + Date.now())).json();   // [[nyckel, [id, id, …]], …]
+  let n = 0;
+  for (const [key, ids] of list) {
+    const ok = [];
+    for (const id of ids) { if (ok.length >= WANT) break; const r = await check(id); if (r.ok) ok.push([id, r.t]); }
+    RES[key] = ok; n++;
+    document.getElementById("sum").textContent = `${n} av ${list.length} klara`;
+  }
+  DONE = true; document.getElementById("sum").textContent = "Klart";
+};
+function check(id) {
+  return new Promise(res => {
+    const host = document.getElementById("p"); host.innerHTML = "<div></div>";
+    let done = false, pl;
+    const fin = v => { if (done) return; done = true; try { pl.destroy(); } catch {} res(v); };
+    pl = new YT.Player(host.firstChild, { videoId: id, width: "100%", height: "100%", playerVars: { mute: 1, autoplay: 1, controls: 0 },
+      events: { onError: () => fin({ ok: false }),
+        onStateChange: e => { if (e.data === 1) { let t = ""; try { t = pl.getVideoData().title; } catch {} fin({ ok: true, t }); } } } });
+    setTimeout(() => fin({ ok: false }), 9000);
+  });
+}
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body></html>
