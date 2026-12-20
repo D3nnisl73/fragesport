@@ -89,7 +89,7 @@ body.lead .phone { padding-bottom: 100px; }
 </style>`);
 function leadBar() {
   let bar = document.getElementById("leadBar");
-  const labels = { reveal: "▶ Nästa fråga", leaderboard: "▶ Nästa fråga" };
+  const labels = { lobby: "▶ Starta spelet", media: "▶ Visa svarsalternativ", reveal: "▶ Nästa fråga", leaderboard: "▶ Nästa fråga" };
   const ph = state?.phase;
   let label = isLeader && me ? labels[ph] : null;
   if (label && (ph === "reveal" || ph === "leaderboard") && ((state.qIndex ?? 0) >= (state.total ?? 0) - 1 || state.winner)) label = "🏆 Visa slutresultat";
