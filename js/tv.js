@@ -44,89 +44,21 @@ function probeSound() {
   try { const a = new Audio(SILENT); a.play().then(() => setSound(true), () => setSound(false)); } catch { setSound(false); }
 }
 function unlockSound(e) {
-  if (e?.target?.id === "beepBtn" || e?.target?.id === "musBtn") return;
+  if (e?.target?.id === "beepBtn") return;
   const wasOff = soundOk !== true;
   try { new Audio(SILENT).play().catch(() => {}); } catch { /* ignorera */ }
   if (wasOff && e) beep();
   $("#soundGate").classList.add("hidden");
   const r = gateResolve; gateResolve = null; r && r();
   try { media.yt?.unMute?.(); media.yt?.setVolume?.(100); } catch { /* ignorera */ }
-  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch { /* ignorera */ }
   setSound(true);
-  music();
 }
 document.addEventListener("pointerdown", unlockSound, true);
 document.addEventListener("keydown", unlockSound, true);
 probeSound();
-// ---------- Julmusik: speldosa med gamla julsånger (fria att använda), bara under julperioden ----------
-// Spelas i lobbyn, på topplistan och vid slutresultatet – aldrig när låtar eller ljud ska höras.
-const XMAS = (() => { const d = new Date(); return d.getMonth() === 11 && d.getDate() <= 27; })();
-let musOn = (() => { try { return localStorage.getItem("quiz.jul") !== "av"; } catch { return true; } })();
-const hz = n => { const m = n.match(/^([A-G])(#?)(\d)$/); return 440 * 2 ** (("C D EF G A B".indexOf(m[1]) + (m[2] ? 1 : 0) + (+m[3] + 1) * 12 - 69) / 12); };
-const SONGS = [
-  { u: .3, n: "E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4 F5:1 F5:1 F5:1.5 F5:.5 F5:1 E5:1 E5:1 E5:.5 E5:.5 E5:1 D5:1 D5:1 E5:1 D5:2 G5:2 E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4 F5:1 F5:1 F5:1.5 F5:.5 F5:1 E5:1 E5:1 E5:.5 E5:.5 G5:1 G5:1 F5:1 D5:1 C5:4" },
-  { u: .36, n: "D5:1 G5:1 G5:.5 A5:.5 G5:.5 F#5:.5 E5:1 E5:1 E5:1 A5:1 A5:.5 B5:.5 A5:.5 G5:.5 F#5:1 D5:1 D5:1 B5:1 B5:.5 C6:.5 B5:.5 A5:.5 G5:1 E5:1 D5:.5 D5:.5 E5:1 A5:1 F#5:1 G5:3" },
-  { u: .32, n: "G5:1.5 F5:.5 E5:1 D5:1 C5:1 D5:1 E5:1 C5:1 D5:.5 E5:.5 F5:.5 D5:.5 E5:1.5 D5:.5 C5:1 B4:1 C5:2 G5:1.5 F5:.5 E5:1 D5:1 C5:1 D5:1 E5:1 C5:1 D5:.5 E5:.5 F5:.5 D5:.5 E5:1.5 D5:.5 C5:1 B4:1 C5:2 D5:1.5 E5:.5 F5:1 D5:1 E5:1.5 F5:.5 G5:1 D5:1 E5:.5 F#5:.5 G5:1 A5:.5 B5:.5 C6:1 B5:1 A5:1 G5:2 G5:1.5 F5:.5 E5:1 D5:1 C5:1 D5:1 E5:1 C5:1 A5:.5 A5:.5 A5:.5 A5:.5 G5:1.5 F5:.5 E5:1 D5:1 C5:2" },
-  { u: .27, n: "G5:3 A5:1 G5:2 E5:6 G5:3 A5:1 G5:2 E5:6 D6:4 D6:2 B5:6 C6:4 C6:2 G5:6 A5:4 A5:2 C6:3 B5:1 A5:2 G5:3 A5:1 G5:2 E5:6 A5:4 A5:2 C6:3 B5:1 A5:2 G5:3 A5:1 G5:2 E5:6 D6:4 D6:2 F6:3 D6:1 B5:2 C6:6 E6:6 C6:3 G5:1 E5:2 G5:3 F5:1 D5:2 C5:12" }
-];
-let mus = null;
-function musInit() {
-  if (mus || !actx) return;
-  const out = actx.createGain(); out.gain.value = 0; out.connect(actx.destination);
-  const dry = actx.createGain(); dry.gain.value = .8; dry.connect(out);
-  const rev = actx.createConvolver(), len = actx.sampleRate * 2.6, ir = actx.createBuffer(2, len, actx.sampleRate);
-  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3; }
-  rev.buffer = ir; const wet = actx.createGain(); wet.gain.value = .45; rev.connect(wet).connect(out);
-  const bus = actx.createGain(); bus.connect(dry); bus.connect(rev);
-  mus = { out, bus, song: -1, i: 0, t: 0, timer: null, on: false };
-}
-function bell(f, t, d) {
-  const g = actx.createGain(), end = t + Math.max(1.6, d * 1.8);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.22, t + .006); g.gain.exponentialRampToValueAtTime(.0008, end);
-  g.connect(mus.bus);
-  [[1, 1], [2, .32], [3, .1], [4.17, .05], [.5, .18]].forEach(([k, a]) => {
-    const o = actx.createOscillator(), og = actx.createGain();
-    o.frequency.value = f * k; og.gain.value = a; o.connect(og).connect(g); o.start(t); o.stop(end);
-  });
-}
-function musTick() {
-  if (!mus?.on) return;
-  if (mus.t < actx.currentTime) mus.t = actx.currentTime + .1;          // fliken har sovit: hoppa inte ikapp
-  while (mus.t < actx.currentTime + 1.2) {
-    if (mus.song < 0 || mus.i >= SONGS[mus.song].n.length) {
-      let k; do { k = Math.floor(Math.random() * SONGS.length); } while (SONGS.length > 1 && k === mus.song);
-      if (mus.song >= 0) mus.t += 2.5;
-      mus.song = k; mus.i = 0; if (typeof SONGS[k].n === "string") SONGS[k].n = SONGS[k].n.split(" ").map(x => x.split(":"));
-    }
-    const sg = SONGS[mus.song], [nt, b] = sg.n[mus.i++], d = +b * sg.u;
-    bell(hz(nt), mus.t, d); mus.t += d;
-  }
-}
-// Slå på eller av musiken efter fas, säsong, ljudspärr och värdens val
-function music() {
-  const want = XMAS && musOn && soundOk === true && ["lobby", "leaderboard", "final"].includes(state?.phase || "lobby");
-  if (!want && !mus?.on) return;
-  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch { return; }
-  musInit(); if (!mus) return;
-  const now = actx.currentTime;
-  mus.out.gain.cancelScheduledValues(now); mus.out.gain.setValueAtTime(mus.out.gain.value, now);
-  if (want && !mus.on) {
-    mus.on = true; mus.t = Math.max(mus.t, now + .2);
-    mus.out.gain.linearRampToValueAtTime(.55, now + 1.5);
-    clearInterval(mus.timer); mus.timer = setInterval(musTick, 250); musTick();
-  } else if (!want && mus.on) {
-    mus.on = false; clearInterval(mus.timer);
-    mus.out.gain.linearRampToValueAtTime(0, now + .8);
-    mus.song = -1; mus.t = now + 1;
-  }
-}
-function toggleMusic() {
-  musOn = !musOn; try { localStorage.setItem("quiz.jul", musOn ? "på" : "av"); } catch { /* ignorera */ }
-  music(); if (state?.phase === "lobby") render();
-}
 function soundBox() {
   if (soundOk === false) return `<div class="soundwarn">🔇 <b>Ljudet är avstängt</b> i den här webbläsaren.<br>Klicka en gång var som helst på TV-bilden (eller tryck OK på fjärrkontrollen) innan ni börjar.</div>`;
-  if (soundOk === true) return `<div class="muted" style="font-size:2.4vh;margin-top:2vh">🔊 Ljudet är på · <button class="ghost" id="beepBtn" style="font-size:2vh;padding:.6vh 1.6vh">Testa ljudet</button>${XMAS ? ` · <button class="ghost" id="musBtn" style="font-size:2vh;padding:.6vh 1.6vh">🎄 Julmusik: ${musOn ? "på" : "av"}</button>` : ""}</div>`;
+  if (soundOk === true) return `<div class="muted" style="font-size:2.4vh;margin-top:2vh">🔊 Ljudet är på · <button class="ghost" id="beepBtn" style="font-size:2vh;padding:.6vh 1.6vh">Testa ljudet</button></div>`;
   return "";
 }
 
@@ -343,7 +275,6 @@ function render() {
   clearInterval(tick);
   if (ansUnsub) { ansUnsub(); ansUnsub = null; }
   const ph = state?.phase || "lobby";
-  music();
   ms.classList.toggle("away", isTL());
   $("#hdrRight").textContent = state?.qKey && ph !== "lobby" && ph !== "final" ? `${isTL() ? "Kort" : "Fråga"} ${state.qIndex + 1} / ${state.total}` : `Kod ${code}`;
   if (ph === "lobby") { destroyMedia(); return renderLobby(); }
@@ -374,7 +305,6 @@ function renderLobby() {
       ${isTL() ? `<div class="muted" style="font-size:2.6vh;margin-top:3vh">⏳ Tidslinje – placera varje kort i rätt ordning efter årtal. Först till ${state.target} kort vinner!${state.tokens ? "<br>🪙 Alla börjar med 2 polletter. Gissa rätt låt = +1. Pollett används för att gissa på någon annans tur (🙋), hoppa över en låt, eller 3 st för att köpa ett kort." : ""}${state.extraTurn ? "<br>🔁 Känner du igen ljudet får du ett kort till!" : ""}</div>` : ""}
     </div></div>`;
   const b = $("#beepBtn"); if (b) b.onclick = beep;
-  const mb = $("#musBtn"); if (mb) mb.onclick = toggleMusic;
 }
 
 // Kategorihjulet (som När då då-tärningen): snurrar och landar på state.cat
