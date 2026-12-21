@@ -374,7 +374,7 @@ function renderQuestion() {
     <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" stroke="#2a3450" stroke-width="10" fill="none"/>
     <circle id="arc" cx="50" cy="50" r="44" stroke="url(#g)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="0"/>
     <defs><linearGradient id="g"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#7c5cff"/></linearGradient></defs></svg><div class="n" id="secs"></div></div>
-    <div style="text-align:right"><div style="font-size:5vh;font-weight:900;color:var(--text)" id="ansN">0</div><div>svar</div></div></div>` + (isTurn() ? turnHtml() + `<div id="tlb">${tlBoard()}</div>` : isTL() ? `<div id="tlb">${tlBoard()}</div>` : optsHtml(q, false));
+    <div style="text-align:right"><div style="font-size:5vh;font-weight:900;color:var(--text)" id="ansN">0</div><div>svar</div></div></div>` + (state.step === "bonus" ? bonusHtml(q) + `<div id="tlb">${tlBoard()}</div>` : isTurn() ? turnHtml() + `<div id="tlb">${tlBoard()}</div>` : isTL() ? `<div id="tlb">${tlBoard()}</div>` : optsHtml(q, false));
   ansUnsub = onValue(ref(db, `rooms/${code}/answers/${state.qKey}`), s => {
     answered = s.size;
     if (isTurn()) { const v = Object.values(s.val() || {}); const b = $("#bidN"); if (b) b.textContent = v.filter(x => x && x.choice === -1).length; }
@@ -394,6 +394,10 @@ function stripHtml(list, slot, hiYear) {
   let h = gapEl(0);
   list.forEach((c, k) => { h += `<div class="tvcard${c.y === hiYear ? " hi" : ""}"><b>${c.y}</b><span>${esc(c.t)}</span></div>${gapEl(k + 1)}`; });
   return `<div class="tvstrip">${h}</div>`;
+}
+function bonusHtml(q) {
+  const who = isTurn() ? `<b>${esc(state.activeName)}</b> placerade rätt` : `${(state.bonusIds || []).length} placerade rätt`;
+  return `<div style="text-align:center;font-size:4vh;margin-bottom:1.5vh">🎵 Bonusfråga – ${who} och gissar nu ${q.kind === "song" ? "låten" : "vad det är"} på mobilen</div>`;
 }
 function turnHtml() {
   const who = state.step === "steal"

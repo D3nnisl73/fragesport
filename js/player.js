@@ -198,6 +198,7 @@ function renderTL(ph) {
   if (ph === "media") return msg("🎧", "Lyssna på TV:n", n);
   if (ph === "spin") return msg("🎡", "Hjulet snurrar…", `Titta på TV:n – vilken kategori blir det? ${state.activeName ? `\n🎯 ${state.activeName}s tur` : ""}`);
   if (ph === "question" && state.step === "cat") return renderCat();
+  if (ph === "question" && state.step === "bonus") return renderBonus();
   if (ph === "question") return isTurn() ? renderTurnQ() : renderTLQuestion();
   const l = me.last || {}, r = state.reveal || {};
   const plus = state.tokens ? "🪙 +1 pollett" : "⭐";
@@ -271,6 +272,38 @@ function renderTLQuestion(opt = {}) {
   tap($("#tlSend"), () => { if (pick.slot !== null) answer(pick.slot, key, tag, pick.guess); });
   if ($("#tkSkip")) tap($("#tkSkip"), () => { if ((me.tokens || 0) >= 1) answer(-2, key, tag); });
   if ($("#tkBuy")) tap($("#tkBuy"), () => { if ((me.tokens || 0) >= 3) answer(-3, key, tag); });
+  if (localStart.tag !== tag) {
+    const skew = serverNow() - state.startAt;
+    localStart = { tag, at: Date.now() - (skew > 0 && skew < state.duration * 1000 ? skew : 0) };
+  }
+  const end = localStart.at + state.duration * 1000;
+  clearInterval(tick);
+  const upd = () => {
+    const left = Math.max(0, end - Date.now());
+    $("#qLeft").textContent = Math.ceil(left / 1000);
+    $("#qBar").style.width = (left / (state.duration * 1000) * 100) + "%";
+    if (left <= 0) clearInterval(tick);
+  };
+  upd(); tick = setInterval(upd, 100);
+}
+
+// Bonusfråga: den/de som placerat rätt gissar vad det är
+function renderBonus() {
+  const key = state.qKey, tag = `${code}:${key}:${state.startAt}`;
+  const q = state.question || {}, what = q.kind === "song" ? "låten" : "vad det är";
+  if (!(state.bonusIds || []).includes(uid))
+    return msg("🎵", "Bonusfråga", isTurn() ? `${state.activeName} placerade rätt och gissar nu ${what}…` : `De som placerade rätt gissar nu ${what}…`);
+  if (myAnswerKey === tag || localStorage.getItem("quiz.ans") === tag) return msg("📨", "Svar skickat", "Vänta på facit på TV:n…");
+  show("vQ");
+  $("#qNum").textContent = `✅ Rätt årtal! · rätt svar = ${state.tokens ? "+1 🪙" : "+1 ⭐"}`;
+  $("#qText").textContent = q.text || "Bonus";
+  const box = $("#qAnswers");
+  box.className = "answers" + ((q.options || []).length <= 2 ? " two" : "");
+  box.innerHTML = (q.options || []).map((o, i) => `<button data-i="${i}" style="background:${COLORS[i]};font-size:18px">${esc(o)}</button>`).join("");
+  box.querySelectorAll("button").forEach(b => {
+    const go = e => { e.preventDefault(); answer(+b.dataset.i, key, tag); };
+    b.addEventListener("pointerup", go); b.addEventListener("click", go);
+  });
   if (localStart.tag !== tag) {
     const skew = serverNow() - state.startAt;
     localStart = { tag, at: Date.now() - (skew > 0 && skew < state.duration * 1000 ? skew : 0) };
