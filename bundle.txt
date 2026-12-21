@@ -1,0 +1,87 @@
+=====BYT: README.md 1945a482a36f=====
+@@@GAMMALT
+Ett eget Kahoot-liknande frågesportspel. Spelarna ansluter med mobilen, frågorna visas på TV:n (Chromecast), och poängen räknas på rätt svar plus hur snabbt man svarar.
+@@@NYTT
+Ett eget frågesportspel för sällskap. Spelarna ansluter med mobilen, frågorna visas på TV:n (Chromecast), och poängen räknas på rätt svar plus hur snabbt man svarar.
+@@@SLUT
+=====BYT: host.html 4f424efd8e6b=====
+@@@GAMMALT
+<script type="module" src="js/host.js?v=16"></script>
+@@@NYTT
+<script type="module" src="js/host.js?v=17"></script>
+@@@SLUT
+@@@GAMMALT
+        <div class="gtxt"><b>Frågesport</b><span>Som Kahoot · snabbast rätt vinner</span><small>250 blandade frågor</small></div>
+@@@NYTT
+        <div class="gtxt"><b>Frågesport</b><span>Snabbast rätt svar vinner</span><small>250 blandade frågor</small></div>
+@@@SLUT
+@@@GAMMALT
+        <div class="gtxt"><b>Händelser</b><span>Som När då då · lägg historien i ordning</span><small>250 kort · 4 kategorier</small></div>
+@@@NYTT
+        <div class="gtxt"><b>Händelser</b><span>Lägg historien i rätt ordning</span><small>250 kort · 4 kategorier</small></div>
+@@@SLUT
+@@@GAMMALT
+        <div class="gtxt"><b>Ljud</b><span>Som Sounder · känn igen ljudet</span><small>250 ljud · extra tur</small></div>
+@@@NYTT
+        <div class="gtxt"><b>Ljud</b><span>Känn igen ljudet och gissa året</span><small>250 ljud · extra tur</small></div>
+@@@SLUT
+@@@GAMMALT
+        <div class="gtxt"><b>Låtar</b><span>Som Hitster · gissa året låten kom</span><small>250 låtar · polletter</small></div>
+@@@NYTT
+        <div class="gtxt"><b>Låtar</b><span>Gissa året låten kom</span><small>250 låtar · polletter</small></div>
+@@@SLUT
+=====BYT: spel/tidslinje-handelser.json 48c9477f5b83=====
+@@@GAMMALT
+{"title":"Händelser (som När då då)","mode":"timeline","target":10,"time":30,"categories":{"historia":"🏛️ Historia","uppfinningar":"🔬 Uppfinningar & upptäckter","noje":"🎭 Konst & nöje","sport":"⚽ Sport"},"cards":[
+@@@NYTT
+{"title":"Händelser","mode":"timeline","target":10,"time":30,"categories":{"historia":"🏛️ Historia","uppfinningar":"🔬 Uppfinningar & upptäckter","noje":"🎭 Konst & nöje","sport":"⚽ Sport"},"cards":[
+@@@SLUT
+=====BYT: js/tv.js 4a1a430b6762=====
+@@@GAMMALT
+// Kategorihjulet (som När då då-tärningen): snurrar och landar på state.cat
+@@@NYTT
+// Kategorihjulet: snurrar och landar på state.cat
+@@@SLUT
+=====BYT: js/player.js 059907a1e3c8=====
+@@@GAMMALT
+  // Hitster-polletter: hoppa över låten (1) eller köp kortet direkt (3)
+@@@NYTT
+  // Polletter: hoppa över låten (1) eller köp kortet direkt (3)
+@@@SLUT
+=====BYT: js/host.js 29ea662170a7=====
+@@@GAMMALT
+  // Sounder: rätt gissat ljud ger en extra tur
+@@@NYTT
+  // Ljud: rätt gissat ljud ger en extra tur
+@@@SLUT
+@@@GAMMALT
+  if (a && a.choice === -3 && quiz.tokens && tok(state.active) >= 3) {      // Hitster: byt 3 polletter mot kortet
+@@@NYTT
+  if (a && a.choice === -3 && quiz.tokens && tok(state.active) >= 3) {      // byt 3 polletter mot kortet
+@@@SLUT
+@@@GAMMALT
+  if (a && a.choice === -2 && quiz.tokens && tok(state.active) >= 1) {      // Hitster: hoppa över låten för en pollett
+@@@NYTT
+  if (a && a.choice === -2 && quiz.tokens && tok(state.active) >= 1) {      // hoppa över låten för en pollett
+@@@SLUT
+@@@GAMMALT
+      if (quiz.tokens) upd[`players/${p.id}/tokens`] = 2;     // Hitster: alla börjar med 2 polletter
+@@@NYTT
+      if (quiz.tokens) upd[`players/${p.id}/tokens`] = 2;     // alla börjar med 2 polletter
+@@@SLUT
+@@@GAMMALT
+  // Kategorier (som När då då): bara om kortleken har dem och korten är märkta
+@@@NYTT
+  // Kategorier: bara om kortleken har dem och korten är märkta
+@@@SLUT
+@@@GAMMALT
+// Tidslinje (Hitster / Sounder / När då då): kort med årtal som placeras i ordning
+@@@NYTT
+// Tidslinje (Låtar / Ljud / Händelser): kort med årtal som placeras i ordning
+@@@SLUT
+=====BYT: js/vardar/README.md 62160f838355=====
+@@@GAMMALT
+- Ett Kahoot-liknande frågesportspel för sällskap. Statiska filer på GitHub Pages (repo `D3nnisl73/fragesport`, adress `https://quiz.lodh.se`) och Firebase Realtime Database för spelläget.
+@@@NYTT
+- Ett frågesportspel för sällskap. Statiska filer på GitHub Pages (repo `D3nnisl73/fragesport`, adress `https://quiz.lodh.se`) och Firebase Realtime Database för spelläget.
+@@@SLUT
