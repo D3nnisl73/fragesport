@@ -8,6 +8,44 @@
 <title>Frågesport – värd</title>
 <link rel="stylesheet" href="css/style.css?v=5">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<style>
+/* Julbakgrunden (säsongsbild), nedtonad så att korten syns */
+body { background: linear-gradient(rgba(6,9,18,.62), rgba(6,9,18,.8)), url("img/jul-bakgrund.webp") center / cover no-repeat fixed #0b0f1a; }
+.host { max-width: 1120px; }
+#vLogin, #vGame { max-width: 760px; width: 100%; margin-left: auto; margin-right: auto; }
+.pick-head h1 { font-size: 40px; margin: 10px 0 6px; }
+.pick-head p { margin: 0 0 20px; font-size: 17px; }
+.games { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+.gcard { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; border-radius: 20px; background: rgba(20,26,42,.94); border: 2px solid var(--line); overflow: hidden; transition: transform .15s, border-color .15s; color: var(--text); }
+.gcard:hover { transform: translateY(-3px); border-color: #4a5680; }
+.gcard:focus-visible, .seg:focus-visible { outline: 3px solid var(--accent2); outline-offset: 3px; }
+.gcard.on { border-color: var(--accent2); box-shadow: 0 0 0 4px rgba(34,211,238,.2); }
+.gimg { aspect-ratio: 16 / 10; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.gimg svg { width: 78%; }
+.gimg img { width: 100%; height: 100%; object-fit: cover; }
+.gtxt { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 3px; }
+.gtxt b { font-size: 21px; } .gtxt span { font-size: 14px; color: var(--muted); } .gtxt small { font-size: 13px; color: #c3cbe3; margin-top: 6px; }
+.setbox { margin-top: 18px; background: rgba(20,26,42,.95); text-align: left; }
+.sethead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.sethead h2 { margin: 0; }
+#loadInfo:empty { display: none; }
+.setgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 20px 26px; margin-top: 14px; }
+.hopt { display: flex; flex-direction: column; gap: 8px; }
+.olbl { font-size: 14px; font-weight: 600; color: var(--muted); }
+.ohelp { font-size: 13px; font-weight: 400; color: var(--muted); min-height: 1em; }
+.segs { display: flex; gap: 8px; }
+.seg { flex: 1 1 0; min-width: 0; padding: 12px 8px; font-size: 15px; background: #0e1322; border: 1px solid var(--line); box-shadow: none; color: #c3cbe3; }
+.seg.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.stepper { display: flex; align-items: center; gap: 14px; }
+.stepper button { width: 48px; height: 48px; padding: 0; font-size: 24px; }
+.stepper b { min-width: 90px; text-align: center; font-size: 26px; }
+.setfoot { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; border-top: 1px solid var(--line); margin-top: 20px; padding-top: 18px; }
+.go { font-size: 19px; padding: 16px 28px; }
+.own { margin-top: 18px; background: rgba(20,26,42,.9); padding: 14px 20px; }
+.own summary { cursor: pointer; color: var(--accent2); font-weight: 600; }
+@media (max-width: 600px) { .pick-head h1 { font-size: 30px; } .games { grid-template-columns: 1fr 1fr; gap: 10px; } .gtxt { padding: 10px 12px 12px; } .gtxt b { font-size: 17px; } .gtxt span { display: none; } .setgrid { grid-template-columns: 1fr; } .go { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .gcard { transition: none; } .gcard:hover { transform: none; } }
+</style>
 </head>
 <body>
 <div class="host stack">
@@ -30,58 +68,80 @@
     <p id="loginErr" class="small"></p>
   </section>
 
-  <!-- Steg 1: ladda frågor -->
-  <section id="vLoad" class="panel stack hidden">
-    <h2>1. Välj spel</h2>
-    <div class="stack" style="gap:8px">
-      <div class="muted small">⏳ Tidslinje – alla placerar korten efter årtal på mobilen, först till 10 kort vinner</div>
-      <select id="tlVariant">
-        <option value="all">Alla samtidigt – var och en på sin egen tidslinje</option>
-        <option value="turn">En i taget – de andra kan trycka 🙋 och gissa</option>
-      </select>
-      <button class="ghost" data-deck="spel/tidslinje-ljud.json">🔊 Ljud (som Sounder) – 250 ljud</button>
-      <button class="ghost" data-deck="spel/tidslinje-musik.json">🎵 Låtar (som Hitster) – 250 låtar</button>
-      <button class="ghost" data-deck="spel/tidslinje-handelser.json">📅 Händelser (som När då då) – 250 kort</button>
-      <div class="muted small" style="margin-top:6px">❓ Frågesport – frågorna slumpas, du väljer hur många</div>
-      <button class="ghost" data-deck="spel/fragor-blandat.json">❓ Blandade frågor (250 st)</button>
-      <div class="muted small" style="margin-top:6px">…eller välj en egen fil med frågor eller kort nedan</div>
+  <!-- Steg 1: välj spel -->
+  <section id="vLoad" class="hidden">
+    <div class="pick-head">
+      <h1>Vad ska vi spela?</h1>
+      <p class="muted">Välj ett spel, ställ in det och skapa rummet. Spelarna går med via QR-koden på TV:n.</p>
     </div>
-    <p class="muted small">Frågorna med rätt svar stannar på den här enheten. Spelarna får bara se frågan och alternativen, och rätt svar först när tiden har gått ut.</p>
-    <input type="file" id="file" accept=".json,application/json">
-    <details>
-      <summary class="muted">…eller klistra in JSON</summary>
-      <textarea id="paste" rows="8" placeholder='{"title":"…","questions":[…]}' style="margin-top:10px"></textarea>
-      <button class="ghost" id="pasteBtn" style="margin-top:10px">Använd inklistrad text</button>
+    <div class="games">
+      <button class="gcard" data-deck="spel/tidslinje-musik.json" data-name="Låtar">
+        <div class="gimg" style="background:#3b2a8f"><svg viewBox="0 0 160 100" aria-hidden="true"><circle cx="62" cy="52" r="40" fill="#151024"/><circle cx="62" cy="52" r="31" fill="none" stroke="#2c2350" stroke-width="2"/><circle cx="62" cy="52" r="22" fill="none" stroke="#2c2350" stroke-width="2"/><circle cx="62" cy="52" r="11" fill="#22d3ee"/><circle cx="62" cy="52" r="3" fill="#151024"/><path d="M112 70V28l26-7v40" fill="none" stroke="#f5b301" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="105" cy="71" rx="8" ry="6.5" fill="#f5b301"/><ellipse cx="131" cy="62" rx="8" ry="6.5" fill="#f5b301"/></svg></div>
+        <div class="gtxt"><b>Låtar</b><span>Som Hitster · gissa året låten kom</span><small>250 låtar · polletter</small></div>
+      </button>
+      <button class="gcard" data-deck="spel/tidslinje-ljud.json" data-name="Ljud">
+        <div class="gimg" style="background:#0b5566"><svg viewBox="0 0 160 100" aria-hidden="true"><path d="M30 38h18l24-20v64L48 62H30z" fill="#0a2830" stroke="#5ee7f5" stroke-width="4" stroke-linejoin="round"/><g fill="none" stroke="#5ee7f5" stroke-width="5" stroke-linecap="round"><path d="M88 36c8 9 8 19 0 28"/><path d="M102 26c14 15 14 33 0 48"/><path d="M116 16c20 21 20 47 0 68"/></g></svg></div>
+        <div class="gtxt"><b>Ljud</b><span>Som Sounder · känn igen ljudet</span><small>250 ljud · extra tur</small></div>
+      </button>
+      <button class="gcard" data-deck="spel/tidslinje-handelser.json" data-name="Händelser">
+        <div class="gimg" style="background:#7a3415"><svg viewBox="0 0 160 100" aria-hidden="true"><path d="M14 76h132" stroke="#ffd6b8" stroke-width="4" stroke-linecap="round"/><g fill="#ffd6b8"><circle cx="30" cy="76" r="6"/><circle cx="66" cy="76" r="6"/><circle cx="130" cy="76" r="6"/></g><circle cx="98" cy="76" r="9" fill="#f5b301"/><path d="M84 14h28M84 58h28M88 14c0 16 20 16 20 22s-20 6-20 22M108 14c0 16-20 16-20 22s20 6 20 22" fill="none" stroke="#ffd6b8" stroke-width="4" stroke-linecap="round"/><path d="M92 50h12l-6-7z" fill="#f5b301"/></svg></div>
+        <div class="gtxt"><b>Händelser</b><span>Som När då då · lägg historien i ordning</span><small>250 kort · 4 kategorier</small></div>
+      </button>
+      <button class="gcard" data-deck="spel/fragor-blandat.json" data-name="Frågesport">
+        <div class="gimg" style="background:#1e4fb8"><svg viewBox="0 0 160 100" aria-hidden="true"><path d="M22 18h70a10 10 0 0 1 10 10v30a10 10 0 0 1-10 10H50l-16 14V68H22a10 10 0 0 1-10-10V28a10 10 0 0 1 10-10z" fill="#0b1f4d"/><path d="M48 34a9 9 0 1 1 12 8c-3 1-3 3-3 6" fill="none" stroke="#f5b301" stroke-width="5" stroke-linecap="round"/><circle cx="57" cy="57" r="3" fill="#f5b301"/><path d="M96 40h44a8 8 0 0 1 8 8v22a8 8 0 0 1-8 8h-6v12l-13-12H96a8 8 0 0 1-8-8V48a8 8 0 0 1 8-8z" fill="#9cc0ff"/><g fill="#1e4fb8"><circle cx="106" cy="59" r="4"/><circle cx="118" cy="59" r="4"/><circle cx="130" cy="59" r="4"/></g></svg></div>
+        <div class="gtxt"><b>Frågesport</b><span>Som Kahoot · snabbast rätt vinner</span><small>250 blandade frågor</small></div>
+      </button>
+    </div>
+
+    <div id="setBox" class="panel setbox hidden">
+      <div class="sethead"><h2 id="setTitle">Inställningar</h2><span class="muted small" id="sumTxt"></span></div>
+      <p id="loadInfo" class="small"></p>
+      <div class="setgrid">
+        <div id="modeRow" class="hopt hidden">
+          <div class="olbl">Spelläge</div>
+          <div class="segs"><button class="seg" data-for="tlVariant" data-v="all">Alla samtidigt</button><button class="seg" data-for="tlVariant" data-v="turn">En i taget</button></div>
+          <div class="ohelp" data-help="tlVariant"></div>
+        </div>
+        <div id="optRow" class="hopt hidden">
+          <div class="olbl">Svarsalternativ</div>
+          <div class="segs"><button class="seg" data-for="optMode" data-v="after">Efter rätt årtal</button><button class="seg" data-for="optMode" data-v="direct">Direkt</button><button class="seg" data-for="optMode" data-v="never">Aldrig</button></div>
+          <div class="ohelp" data-help="optMode"></div>
+        </div>
+        <div id="catRow" class="hopt hidden">
+          <div class="olbl">Kategori</div>
+          <div class="segs"><button class="seg" data-for="catMode" data-v="random">Hjulet</button><button class="seg" data-for="catMode" data-v="player">Spelaren väljer</button><button class="seg" data-for="catMode" data-v="off">Av</button></div>
+          <div class="ohelp" data-help="catMode"></div>
+        </div>
+        <div id="timeRow" class="hopt hidden">
+          <div class="olbl">Svarstid</div>
+          <div class="stepper"><button class="ghost" id="tMinus" aria-label="Minska">−</button><b><span id="tVal">30</span> s</b><button class="ghost" id="tPlus" aria-label="Öka">+</button></div>
+          <div class="ohelp">Tid att placera kortet.</div>
+        </div>
+        <div id="qRow" class="hopt hidden">
+          <div class="olbl">Antal frågor</div>
+          <div class="stepper"><button class="ghost" id="qMinus" aria-label="Färre">−</button><b><span id="qVal">15</span> st</b><button class="ghost" id="qPlus" aria-label="Fler">+</button></div>
+          <div class="ohelp" id="qHelp">Frågorna slumpas.</div>
+        </div>
+      </div>
+      <input type="hidden" id="tlVariant" value="all"><input type="hidden" id="optMode" value="after"><input type="hidden" id="catMode" value="random"><input type="hidden" id="qCount" value="15">
+      <div class="setfoot">
+        <span class="muted small" id="pickHint"></span>
+        <button id="createBtn" class="go" disabled>Skapa spelrum ➜</button>
+      </div>
+    </div>
+
+    <details class="panel own">
+      <summary>Egen fil eller inklistrad JSON…</summary>
+      <div class="stack" style="margin-top:12px">
+        <p class="muted small">Frågorna med rätt svar stannar på den här enheten. Spelarna ser bara frågan och alternativen, och rätt svar först när tiden har gått ut.</p>
+        <input type="file" id="file" accept=".json,application/json">
+        <textarea id="paste" rows="6" placeholder='{"title":"…","questions":[…]}'></textarea>
+        <div class="row"><button class="ghost" id="pasteBtn">Använd inklistrad text</button><button class="ghost" id="exampleBtn">Prova exempelfrågorna</button></div>
+      </div>
     </details>
-    <button class="ghost" id="exampleBtn">Prova med exempelfrågorna</button>
-    <p id="loadInfo"></p>
-    <div id="tlOpts" class="stack hidden" style="gap:8px">
-      <div id="catRow" class="stack hidden" style="gap:6px">
-        <div class="muted small">🎡 Kategori för varje kort</div>
-        <select id="catMode">
-          <option value="random">Slumpen – ett hjul snurrar på TV:n</option>
-          <option value="player">Spelaren väljer på mobilen (en i taget)</option>
-          <option value="off">Inga kategorier – helt blandat</option>
-        </select>
-      </div>
-      <div id="optRow" class="stack hidden" style="gap:6px">
-        <div class="muted small">🎵 Svarsalternativ (vad/vilken låt)</div>
-        <select id="optMode">
-          <option value="after">Först efter rätt årtal – bonusfråga</option>
-          <option value="direct">Direkt, samtidigt som årtalet</option>
-          <option value="never">Aldrig – bara årtal</option>
-        </select>
-      </div>
-      <div class="row" style="gap:10px;align-items:center">
-        <span class="muted small">⏱️ Svarstid</span>
-        <button class="ghost" id="tMinus" style="padding:6px 14px">−</button>
-        <b id="tVal" style="min-width:2.5em;text-align:center">30</b><span class="small">sekunder</span>
-        <button class="ghost" id="tPlus" style="padding:6px 14px">+</button>
-      </div>
-    </div>
-    <button id="createBtn" disabled>Skapa spelrum</button>
-    <div id="resumeBox" class="hidden">
-      <p class="muted small">Du har ett pågående spel på den här enheten.</p>
+
+    <div id="resumeBox" class="panel hidden" style="margin-top:16px">
+      <p class="muted small" style="margin-top:0">Du har ett pågående spel på den här enheten.</p>
       <button class="ghost" id="resumeBtn">Återuppta spel</button>
     </div>
   </section>
@@ -124,6 +184,6 @@
     <button class="danger" id="endBtn">Avsluta och ta bort spelet</button>
   </section>
 </div>
-<script type="module" src="js/host.js?v=10"></script>
+<script type="module" src="js/host.js?v=11"></script>
 </body>
 </html>

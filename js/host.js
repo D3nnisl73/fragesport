@@ -93,45 +93,92 @@ function ytId(s) {
   const m = String(s).match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/);
   return m ? m[1] : String(s);
 }
-function setQuiz(data) {
+let deckName = null;
+function setQuiz(data, name = null) {
+  deckName = name;
+  $("#setBox").classList.remove("hidden");
   try {
     quiz = normalize(data);
+    $("#loadInfo").innerHTML = name ? "" : `✅ <b>${esc(quiz.title)}</b> · ${isTL() ? quiz.cards.length + " kort" : quiz.questions.length + " frågor"}`;
     tlOpts();
-    $("#loadInfo").innerHTML = isTL()
-      ? `✅ <b>${esc(quiz.title)}</b> · Tidslinje · ${quiz.cards.length} kort · först till ${quiz.target}${quiz.tokens ? " · 🪙 polletter" : ""}${quiz.extraTurn ? " · 🔁 extra tur vid rätt gissat ljud" : ""}`
-      : `✅ <b>${esc(quiz.title)}</b> · ${quiz.questions.length} frågor
-        <label class="row small" style="gap:8px;margin-top:8px">🎲 Spela <input id="qCount" type="number" min="1" max="${quiz.questions.length}" value="${Math.min(15, quiz.questions.length)}" style="width:80px"> slumpade frågor av ${quiz.questions.length}</label>`;
     $("#createBtn").disabled = false;
   } catch (e) {
     quiz = null; $("#createBtn").disabled = true;
+    ["modeRow", "optRow", "catRow", "timeRow", "qRow"].forEach(id => $("#" + id).classList.add("hidden"));
     $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ ${esc(e.message)}</span>`;
   }
+  summary();
 }
+const ownFile = () => document.querySelectorAll(".gcard").forEach(c => c.classList.remove("on"));
 $("#file").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
+  ownFile();
   try { setQuiz(JSON.parse(await f.text())); } catch (err) { setQuiz({ questions: [] }); $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ Filen är inte giltig JSON: ${esc(err.message)}</span>`; }
 };
 $("#pasteBtn").onclick = () => {
-  try { setQuiz(JSON.parse($("#paste").value)); } catch (err) { $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ Ogiltig JSON: ${esc(err.message)}</span>`; }
+  ownFile();
+  try { setQuiz(JSON.parse($("#paste").value)); } catch (err) { $("#setBox").classList.remove("hidden"); $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ Ogiltig JSON: ${esc(err.message)}</span>`; }
 };
-document.querySelectorAll("[data-deck]").forEach(b => b.onclick = async () => {
-  try { setQuiz(await (await fetch(b.dataset.deck + "?t=" + Date.now())).json()); }
-  catch (err) { $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ Kunde inte hämta kortleken: ${esc(err.message)}</span>`; }
+// Spelkorten: välj spel, hämta kortleken och visa dess inställningar
+document.querySelectorAll(".gcard").forEach(b => b.onclick = async () => {
+  document.querySelectorAll(".gcard").forEach(c => { c.classList.toggle("on", c === b); c.setAttribute("aria-pressed", c === b); });
+  try { setQuiz(await (await fetch(b.dataset.deck + "?t=" + Date.now())).json(), b.dataset.name); }
+  catch (err) { $("#setBox").classList.remove("hidden"); $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ Kunde inte hämta spelet: ${esc(err.message)}</span>`; }
+  $("#setBox").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
 });
-// Inställningar för tidslinje: kategori (spelaren/slumpen) och svarstid i sekunder
+// Valknappar (segment): skriver värdet i ett dolt fält som resten av koden läser
+const HELP = {
+  tlVariant: { all: "Alla placerar på sin egen tidslinje samtidigt.", turn: "En spelare har turen – de andra kan trycka 🙋 Jag vill gissa." },
+  optMode: { after: "Artist/låt visas först för den som placerat rätt – bonusfråga.", direct: "Alternativen visas samtidigt som man placerar kortet.", never: "Man gissar bara årtal." },
+  catMode: { random: "Ett hjul på TV:n slumpar kategori för varje kort.", player: "Den som har turen väljer kategori (bara i En i taget).", off: "Alla kort blandas utan kategorier." }
+};
+function setSeg(key, v) {
+  $("#" + key).value = v;
+  document.querySelectorAll(`.seg[data-for="${key}"]`).forEach(b => { const on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  const h = document.querySelector(`[data-help="${key}"]`); if (h) h.textContent = HELP[key]?.[v] || "";
+  summary();
+}
+document.querySelectorAll(".seg").forEach(b => b.onclick = () => setSeg(b.dataset.for, b.dataset.v));
+const LBL = { all: "Alla samtidigt", turn: "En i taget", after: "Bonusfråga efter rätt årtal", direct: "Alternativ direkt", never: "Bara årtal", random: "Hjulet", player: "Spelaren väljer", off: "Utan kategorier" };
+function summary() {
+  if (!quiz) { $("#sumTxt").textContent = ""; $("#setTitle").textContent = "Inställningar"; return; }
+  $("#setTitle").textContent = `Inställningar för ${deckName || quiz.title}`;
+  const p = [];
+  if (isTL()) {
+    p.push(LBL[$("#tlVariant").value]);
+    if (!$("#optRow").classList.contains("hidden")) p.push(LBL[$("#optMode").value]);
+    if (!$("#catRow").classList.contains("hidden")) p.push(LBL[$("#catMode").value]);
+    p.push(`${tlTime} s`, `först till ${quiz.target}`);
+  } else p.push(`${$("#qCount").value} frågor`);
+  $("#sumTxt").textContent = p.join(" · ");
+  $("#pickHint").textContent = $("#catMode").value === "player" && !$("#catRow").classList.contains("hidden") && $("#tlVariant").value !== "turn"
+    ? "Spelaren väljer kategori fungerar bara i En i taget – annars snurrar hjulet." : "";
+}
+// Inställningar för valt spel: visa bara de val som hör till spelet
 let tlTime = null;
 function tlOpts() {
-  const box = $("#tlOpts"); if (!box) return;
-  box.classList.toggle("hidden", !isTL());
-  $("#catRow").classList.toggle("hidden", !quiz?.categories);
-  const hasOpts = isTL() && quiz.cards.some(c => c.options);
+  const tl = isTL(), hasOpts = tl && quiz.cards.some(c => c.options);
+  $("#modeRow").classList.toggle("hidden", !tl);
+  $("#timeRow").classList.toggle("hidden", !tl);
+  $("#catRow").classList.toggle("hidden", !(tl && quiz.categories));
   $("#optRow").classList.toggle("hidden", !hasOpts);
-  if (hasOpts) $("#optMode").value = quiz.tokens ? "after" : "direct";
-  if (isTL()) { tlTime = quiz.time; $("#tVal").textContent = tlTime; }
+  $("#qRow").classList.toggle("hidden", tl);
+  setSeg("tlVariant", $("#tlVariant").value || "all");
+  setSeg("catMode", $("#catMode").value || "random");
+  if (hasOpts) setSeg("optMode", quiz.tokens ? "after" : "direct");
+  if (tl) { tlTime = quiz.time; $("#tVal").textContent = tlTime; }
+  else {
+    const n = quiz.questions.length;
+    $("#qCount").value = Math.min(15, n); $("#qVal").textContent = $("#qCount").value;
+    $("#qHelp").textContent = `Slumpas ur ${n} frågor.`;
+  }
+  summary();
 }
-const stepT = d => { if (tlTime == null) return; tlTime = Math.min(Math.max(tlTime + d, 10), 120); $("#tVal").textContent = tlTime; };
-if ($("#tMinus")) { $("#tMinus").onclick = () => stepT(-5); $("#tPlus").onclick = () => stepT(5); }
-$("#exampleBtn").onclick = async () => setQuiz(await (await fetch("exempel-fragor.json")).json());
+const stepT = d => { if (tlTime == null) return; tlTime = Math.min(Math.max(tlTime + d, 10), 120); $("#tVal").textContent = tlTime; summary(); };
+$("#tMinus").onclick = () => stepT(-5); $("#tPlus").onclick = () => stepT(5);
+const stepQ = d => { if (!quiz || isTL()) return; const n = quiz.questions.length, v = Math.min(Math.max((+$("#qCount").value || 15) + d, 1), n); $("#qCount").value = v; $("#qVal").textContent = v; summary(); };
+$("#qMinus").onclick = () => stepQ(-5); $("#qPlus").onclick = () => stepQ(5);
+$("#exampleBtn").onclick = async () => { ownFile(); setQuiz(await (await fetch("exempel-fragor.json")).json()); };
 
 // ---------- Rum ----------
 function newCode() {
