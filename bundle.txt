@@ -1,0 +1,116 @@
+=====BYT: js/tv.js bb07d3af5604=====
+@@@GAMMALT
+  const b = $("#beepBtn"); if (b) b.onclick = beep;
+}
+@@@NYTT
+  const b = $("#beepBtn"); if (b) b.onclick = beep;
+  if (state?.yt) { ytPlayer().then(() => { cueTest(); placeYt(); }); placeYt(); }
+}
+function ytStepBox() {
+  if (ytOk) return `<div class="soundok">🔊 Ljudet är på – ni kan starta spelet</div>`;
+  return `<div class="soundstep"><div style="font-size:3.2vh;font-weight:800">🔊 Starta ljudet innan ni börjar</div>
+    <div class="muted" style="font-size:2.3vh">Tryck på ▶ i rutan. När filmen hörs är allt klart.</div><div id="lobbySlot"></div></div>`;
+}
+@@@SLUT
+@@@GAMMALT
+      ${soundBox()}
+@@@NYTT
+      ${state?.yt ? ytStepBox() : soundBox()}
+@@@SLUT
+@@@GAMMALT
+#gateMask { position: fixed; z-index: 12; pointer-events: none; border-radius: 1.6vh; background: radial-gradient(circle at 50% 50%, transparent 0 6vh, #0b0f1a 6.3vh); }
+@@@NYTT
+#gateMask { position: fixed; z-index: 12; pointer-events: none; border-radius: 1.6vh; background: radial-gradient(circle at 50% 50%, transparent 0 9vh, #0b0f1a 9.3vh); }
+.soundstep { margin-top: 3vh; padding: 2vh; border-radius: 2vh; background: rgba(124,92,255,.18); border: .3vh solid #7c5cff; display: flex; flex-direction: column; gap: 1vh; align-items: center; }
+#lobbySlot { width: 48vh; height: 27vh; border-radius: 1.6vh; background: #000; }
+.soundok { margin-top: 3vh; padding: 1.6vh 2vh; border-radius: 2vh; background: rgba(34,197,94,.18); border: .3vh solid #22c55e; font-size: 3vh; font-weight: 800; }
+@@@SLUT
+@@@GAMMALT
+  if (mask) mask.style.display = "none";
+  const slot = media.ytShow && yt.key && media.key === yt.key ? media.el?.querySelector(".ytslot") : null;
+@@@NYTT
+  if (mask) mask.style.display = "none";
+  const ls = lobbySoundStep() ? document.getElementById("lobbySlot") : null;
+  if (ls) {
+    const r = ls.getBoundingClientRect();
+    host.className = "gate";
+    Object.assign(host.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+    return;
+  }
+  const slot = media.ytShow && yt.key && media.key === yt.key ? media.el?.querySelector(".ytslot") : null;
+@@@SLUT
+@@@GAMMALT
+  return yt.ready;
+}
+@@@NYTT
+  return yt.ready;
+}
+function cueTest() {
+  if (!yt.p || testCued || !lobbySoundStep()) return;
+  testCued = true;
+  try { yt.p.cueVideoById({ videoId: TESTCLIP, startSeconds: 30 }); } catch { /* ignorera */ }
+  placeYt();
+}
+@@@SLUT
+@@@GAMMALT
+        onStateChange: e => { if (e.data === 1) { try { if (!yt.p.isMuted()) closeGate(); else { yt.p.unMute(); yt.p.setVolume(100); setTimeout(() => { try { if (!yt.p.isMuted()) closeGate(); } catch { /* ignorera */ } }, 300); } } catch { /* ignorera */ } } }
+@@@NYTT
+        onStateChange: e => { if (e.data === 1) { try { if (!yt.p.isMuted()) { ytUnlocked(); closeGate(); } else { yt.p.unMute(); yt.p.setVolume(100); setTimeout(() => { try { if (!yt.p.isMuted()) { ytUnlocked(); closeGate(); } } catch { /* ignorera */ } }, 300); } } catch { /* ignorera */ } } }
+@@@SLUT
+@@@GAMMALT
+        onReady: () => res(yt.p), onError: ytError,
+@@@NYTT
+        onReady: () => { res(yt.p); cueTest(); }, onError: ytError,
+@@@SLUT
+@@@GAMMALT
+      playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1 },
+@@@NYTT
+      playerVars: { autoplay: 1, controls: 1, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1 },
+@@@SLUT
+@@@GAMMALT
+const yt = { p: null, ready: null, key: null, m: null, ids: [], idx: 0 };
+function ytPlayer() {
+@@@NYTT
+const yt = { p: null, ready: null, key: null, m: null, ids: [], idx: 0 };
+// Ljudstart i lobbyn: en testfilm (Big Buck Bunny) som man trycker igång en gång. Efter det får
+// samma YouTube-spelare spela alla låtar med ljud, även på iPad.
+const TESTCLIP = "aqz-KE-bpKQ";
+let ytOk = false, testCued = false;
+const lobbySoundStep = () => state?.phase === "lobby" && state.yt && !ytOk;
+function ytUnlocked() {
+  if (ytOk) return;
+  ytOk = true; setSound(true);
+  if (state?.phase === "lobby") { setTimeout(() => { try { yt.p.stopVideo(); } catch { /* ignorera */ } }, 2500); render(); }
+}
+function ytPlayer() {
+@@@SLUT
+=====BYT: tv.html 3a02af7e0274=====
+@@@GAMMALT
+<script type="module" src="js/tv.js?v=17"></script>
+@@@NYTT
+<script type="module" src="js/tv.js?v=18"></script>
+@@@SLUT
+=====BYT: js/host.js 58826ffd519d=====
+@@@GAMMALT
+  if (ph === "lobby") c.append(btn("Starta spelet ▶", () => goQuestion(0)));
+@@@NYTT
+  if (ph === "lobby") {
+    if (state.yt) { const n = document.createElement("p"); n.className = "muted"; n.textContent = "🔊 Starta ljudet på TV:n först – tryck ▶ i rutan på TV-bilden tills det står ”Ljudet är på”."; c.append(n); }
+    c.append(btn("Starta spelet ▶", () => goQuestion(0)));
+  }
+@@@SLUT
+@@@GAMMALT
+  st.auto = !!quiz.auto;
+  return st;
+@@@NYTT
+  st.auto = !!quiz.auto;
+  const items = isTL() ? quiz.cards : quiz.questions;
+  if (items.some(x => x?.media?.type === "youtube")) st.yt = true;
+  return st;
+@@@SLUT
+=====BYT: host.html 3746026a5338=====
+@@@GAMMALT
+<script type="module" src="js/host.js?v=13"></script>
+@@@NYTT
+<script type="module" src="js/host.js?v=14"></script>
+@@@SLUT
