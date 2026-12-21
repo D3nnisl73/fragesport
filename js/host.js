@@ -18,6 +18,8 @@ function lobbyState() {
   const st = { phase: "lobby", total: total(), title: quiz.title };
   if (isTL()) { st.mode = "timeline"; st.target = quiz.target; st.variant = quiz.variant || "all"; st.tokens = !!quiz.tokens; st.extraTurn = !!quiz.extraTurn; }
   st.auto = !!quiz.auto;
+  const items = isTL() ? quiz.cards : quiz.questions;
+  if (items.some(x => x?.media?.type === "youtube")) st.yt = true;
   return st;
 }
 
@@ -344,7 +346,10 @@ function renderControls() {
   $("#phaseInfo").textContent = q ? `${unit} ${i + 1}/${total()}` : "";
   if (!quiz) { c.innerHTML = `<p class="result-bad">Frågorna finns inte på den här enheten. Avsluta spelet och skapa ett nytt.</p>`; return; }
 
-  if (ph === "lobby") c.append(btn("Starta spelet ▶", () => goQuestion(0)));
+  if (ph === "lobby") {
+    if (state.yt) { const n = document.createElement("p"); n.className = "muted"; n.textContent = "🔊 Starta ljudet på TV:n först – tryck ▶ i rutan på TV-bilden tills det står ”Ljudet är på”."; c.append(n); }
+    c.append(btn("Starta spelet ▶", () => goQuestion(0)));
+  }
   if (ph === "spin") c.append(btn("Fortsätt ▶", () => chooseCat(i, state.cat), "ghost"));
   if (ph === "media") {
     c.append(btn("Visa svarsalternativ ▶", startAnswering), btn("Spela klippet igen ↺", replay, "ghost"));

@@ -94,6 +94,16 @@ function loadYT() {
 // så att webbläsaren inte stänger av ljudet för varje ny fråga (nya spelare startar ofta tysta).
 // Spelaren ligger i en egen ruta över sidan: nästan osynlig i ett hörn, eller över mediarutan när videon ska synas.
 const yt = { p: null, ready: null, key: null, m: null, ids: [], idx: 0 };
+// Ljudstart i lobbyn: en testfilm (Big Buck Bunny) som man trycker igång en gång. Efter det får
+// samma YouTube-spelare spela alla låtar med ljud, även på iPad.
+const TESTCLIP = "aqz-KE-bpKQ";
+let ytOk = false, testCued = false;
+const lobbySoundStep = () => state?.phase === "lobby" && state.yt && !ytOk;
+function ytUnlocked() {
+  if (ytOk) return;
+  ytOk = true; setSound(true);
+  if (state?.phase === "lobby") { setTimeout(() => { try { yt.p.stopVideo(); } catch { /* ignorera */ } }, 2500); render(); }
+}
 function ytPlayer() {
   if (yt.ready) return yt.ready;
   const host = document.createElement("div");
@@ -102,15 +112,21 @@ function ytPlayer() {
   yt.ready = loadYT().then(() => new Promise(res => {
     yt.p = new YT.Player("ytframe", {
       width: "100%", height: "100%",
-      playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1 },
+      playerVars: { autoplay: 1, controls: 1, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1 },
       events: {
-        onReady: () => res(yt.p), onError: ytError,
+        onReady: () => { res(yt.p); cueTest(); }, onError: ytError,
         // Spelar låten med ljud efter ett tryck i spelaren: stäng ljudrutan
-        onStateChange: e => { if (e.data === 1) { try { if (!yt.p.isMuted()) closeGate(); else { yt.p.unMute(); yt.p.setVolume(100); setTimeout(() => { try { if (!yt.p.isMuted()) closeGate(); } catch { /* ignorera */ } }, 300); } } catch { /* ignorera */ } } }
+        onStateChange: e => { if (e.data === 1) { try { if (!yt.p.isMuted()) { ytUnlocked(); closeGate(); } else { yt.p.unMute(); yt.p.setVolume(100); setTimeout(() => { try { if (!yt.p.isMuted()) { ytUnlocked(); closeGate(); } } catch { /* ignorera */ } }, 300); } } catch { /* ignorera */ } } }
       }
     });
   }));
   return yt.ready;
+}
+function cueTest() {
+  if (!yt.p || testCued || !lobbySoundStep()) return;
+  testCued = true;
+  try { yt.p.cueVideoById({ videoId: TESTCLIP, startSeconds: 30 }); } catch { /* ignorera */ }
+  placeYt();
 }
 function ytLoad() {
   const m = yt.m;
@@ -142,6 +158,13 @@ function placeYt() {
     return;
   }
   if (mask) mask.style.display = "none";
+  const ls = lobbySoundStep() ? document.getElementById("lobbySlot") : null;
+  if (ls) {
+    const r = ls.getBoundingClientRect();
+    host.className = "gate";
+    Object.assign(host.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+    return;
+  }
   const slot = media.ytShow && yt.key && media.key === yt.key ? media.el?.querySelector(".ytslot") : null;
   const r = slot && slot.isConnected && !ms.classList.contains("away") && !qv.classList.contains("hidden") ? slot.getBoundingClientRect() : null;
   if (r && r.width > 10 && r.height > 10) {
@@ -261,7 +284,10 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 #ythost.gate { z-index: 11; pointer-events: auto; border-radius: 1.6vh; box-shadow: 0 0 0 .4vh #fff; }
 #soundGate:not(.ytgate) #ytgateBox, #soundGate.ytgate #soundBtn, #soundGate.ytgate .gatehint { display: none; }
 #gateSlot { width: 48vh; height: 27vh; margin: 2vh auto; position: relative; }
-#gateMask { position: fixed; z-index: 12; pointer-events: none; border-radius: 1.6vh; background: radial-gradient(circle at 50% 50%, transparent 0 6vh, #0b0f1a 6.3vh); }
+#gateMask { position: fixed; z-index: 12; pointer-events: none; border-radius: 1.6vh; background: radial-gradient(circle at 50% 50%, transparent 0 9vh, #0b0f1a 9.3vh); }
+.soundstep { margin-top: 3vh; padding: 2vh; border-radius: 2vh; background: rgba(124,92,255,.18); border: .3vh solid #7c5cff; display: flex; flex-direction: column; gap: 1vh; align-items: center; }
+#lobbySlot { width: 48vh; height: 27vh; border-radius: 1.6vh; background: #000; }
+.soundok { margin-top: 3vh; padding: 1.6vh 2vh; border-radius: 2vh; background: rgba(34,197,94,.18); border: .3vh solid #22c55e; font-size: 3vh; font-weight: 800; }
 #ythost.parked { left: auto; top: auto; right: 0; bottom: 0; width: 220px; height: 220px; opacity: .01; }
 #ythost iframe { width: 100%; height: 100%; border: 0; }
 .ytslot { width: 100%; height: 100%; background: #000; }
@@ -348,10 +374,16 @@ function renderLobby() {
       <div class="code">${esc(code)}</div>
       <div class="muted" style="font-size:2.6vh;margin-top:3vh">${playerList().length} spelare anslutna</div>
       <div class="names">${names}</div>
-      ${soundBox()}
+      ${state?.yt ? ytStepBox() : soundBox()}
       ${isTL() ? `<div class="muted" style="font-size:2.6vh;margin-top:3vh">⏳ Tidslinje – placera varje kort i rätt ordning efter årtal. Först till ${state.target} kort vinner!${state.tokens ? "<br>🪙 Alla börjar med 2 polletter. Gissa rätt låt = +1. Pollett används för att gissa på någon annans tur (🙋), hoppa över en låt, eller 3 st för att köpa ett kort." : ""}${state.extraTurn ? "<br>🔁 Känner du igen ljudet får du ett kort till!" : ""}</div>` : ""}
     </div></div>`;
   const b = $("#beepBtn"); if (b) b.onclick = beep;
+  if (state?.yt) { ytPlayer().then(() => { cueTest(); placeYt(); }); placeYt(); }
+}
+function ytStepBox() {
+  if (ytOk) return `<div class="soundok">🔊 Ljudet är på – ni kan starta spelet</div>`;
+  return `<div class="soundstep"><div style="font-size:3.2vh;font-weight:800">🔊 Starta ljudet innan ni börjar</div>
+    <div class="muted" style="font-size:2.3vh">Tryck på ▶ i rutan. När filmen hörs är allt klart.</div><div id="lobbySlot"></div></div>`;
 }
 
 // Kategorihjulet (som När då då-tärningen): snurrar och landar på state.cat
