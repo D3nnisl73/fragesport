@@ -130,7 +130,7 @@ document.querySelectorAll(".gcard").forEach(b => b.onclick = async () => {
 const HELP = {
   tlVariant: { all: "Alla placerar på sin egen tidslinje samtidigt.", turn: "En spelare har turen – de andra kan trycka 🙋 Jag vill gissa." },
   optMode: { after: "Artist/låt visas först för den som placerat rätt – bonusfråga.", direct: "Alternativen visas samtidigt som man placerar kortet.", never: "Man gissar bara årtal." },
-  catMode: { random: "Ett hjul på TV:n slumpar kategori för varje kort.", player: "Den som har turen väljer kategori (bara i En i taget).", off: "Alla kort blandas utan kategorier." }
+  catMode: { random: "Ett hjul på TV:n slumpar kategori för varje kort.", player: "Förra spelaren väljer kategori åt den som har turen – man väljer aldrig sin egen (bara i En i taget).", off: "Alla kort blandas utan kategorier." }
 };
 function setSeg(key, v) {
   $("#" + key).value = v;
@@ -139,7 +139,7 @@ function setSeg(key, v) {
   summary();
 }
 document.querySelectorAll(".seg").forEach(b => b.onclick = () => setSeg(b.dataset.for, b.dataset.v));
-const LBL = { all: "Alla samtidigt", turn: "En i taget", after: "Bonusfråga efter rätt årtal", direct: "Alternativ direkt", never: "Bara årtal", random: "Hjulet", player: "Spelaren väljer", off: "Utan kategorier" };
+const LBL = { all: "Alla samtidigt", turn: "En i taget", after: "Bonusfråga efter rätt årtal", direct: "Alternativ direkt", never: "Bara årtal", random: "Hjulet", player: "Förra spelaren väljer", off: "Utan kategorier" };
 function summary() {
   if (!quiz) { $("#sumTxt").textContent = ""; $("#setTitle").textContent = "Inställningar"; return; }
   $("#setTitle").textContent = `Inställningar för ${deckName || quiz.title}`;
@@ -152,7 +152,7 @@ function summary() {
   } else p.push(`${$("#qCount").value} frågor`);
   $("#sumTxt").textContent = p.join(" · ");
   $("#pickHint").textContent = $("#catMode").value === "player" && !$("#catRow").classList.contains("hidden") && $("#tlVariant").value !== "turn"
-    ? "Spelaren väljer kategori fungerar bara i En i taget – annars snurrar hjulet." : "";
+    ? "Förra spelaren väljer kategori fungerar bara i En i taget – annars snurrar hjulet." : "";
 }
 // Inställningar för valt spel: visa bara de val som hör till spelet
 let tlTime = null;
@@ -319,7 +319,7 @@ function renderControls() {
     }
   }
   const titles = { spin: "🎡 Hjulet snurrar", lobby: "Väntar på spelare", media: "Klippet visas", question: "Svarstid pågår", reveal: "Rätt svar visas", leaderboard: "Topplista", final: "Spelet är slut" };
-  if (isTurn() && ph === "question") titles.question = state.step === "cat" ? `🎯 ${state.activeName} väljer kategori` : state.step === "steal" ? `🙋 ${state.stealerName} gissar` : state.step === "bonus" ? "🎵 Bonusfråga" : `🎯 ${state.activeName}s tur`;
+  if (isTurn() && ph === "question") titles.question = state.step === "cat" ? `🎯 ${state.chooserName || state.activeName} väljer kategori åt ${state.activeName}` : state.step === "steal" ? `🙋 ${state.stealerName} gissar` : state.step === "bonus" ? "🎵 Bonusfråga" : `🎯 ${state.activeName}s tur`;
   if (!isTurn() && ph === "question" && state.step === "bonus") titles.question = "🎵 Bonusfråga";
   $("#phaseTitle").textContent = titles[ph] || ph;
   const unit = isTL() ? "Kort" : "Fråga";
@@ -399,6 +399,13 @@ function nextActive(upd) {
   const aid = quiz.turnOrder[quiz.turnPos];
   return activeInfo(aid, upd);
 }
+// Kategorin väljs av förra spelaren i turordningen, aldrig av den som själv ska spela kortet.
+// Är man bara en spelare väljer man själv.
+function chooserInfo() {
+  const o = quiz.turnOrder || [], n = o.length;
+  const cid = n > 1 ? o[(quiz.turnPos - 1 + n) % n] : o[quiz.turnPos];
+  return { chooser: cid || null, chooserName: players[cid]?.name || "" };
+}
 function activeInfo(aid, upd) {
   const ap = players[aid] || {};
   const atl = upd[`players/${aid}/tl`] || (Array.isArray(ap.tl) ? ap.tl : []);
@@ -440,7 +447,7 @@ async function goCategory(i) {
   const upd = {};
   dealStart(upd);
   const base = { ...tlBase(i), qKey: `q${i}c`, question: null, cats, cat: null, catLabel: null };
-  if (isTurn()) Object.assign(base, nextActive(upd));
+  if (isTurn()) Object.assign(base, nextActive(upd), chooserInfo());
   if (quiz.catMode === "player" && isTurn()) {
     upd.state = { ...base, phase: "question", step: "cat", startAt: serverTimestamp(), duration: 30 };
   } else {
@@ -458,7 +465,7 @@ async function chooseCat(i, k) {
 async function resolveCat() {
   if (state?.step !== "cat" || revealing === state.qKey) return;
   revealing = state.qKey; clearInterval(tick);
-  const a = answers[state.active], n = state.cats.length;
+  const a = answers[state.chooser || state.active], n = state.cats.length;
   const k = a && Number.isInteger(a.choice) && a.choice >= 0 && a.choice < n ? a.choice : Math.floor(Math.random() * n);
   await chooseCat(state.qIndex, k);
 }
@@ -468,7 +475,7 @@ async function goCard(i, o = {}) {
   const upd = {};
   dealStart(upd);
   const base = {
-    ...tlBase(i), qKey: "q" + i, catLabel: o.cat || null, cats: null, step: null, bonusIds: null,
+    ...tlBase(i), qKey: "q" + i, catLabel: o.cat || null, cats: null, chooser: null, chooserName: null, step: null, bonusIds: null,
     question: { text: c.clue, kind: c.kind, media: c.media, image: c.image, options: optMode() === "direct" ? c.options : null },
     duration: quiz.time, startAt: null
   };
@@ -632,7 +639,7 @@ async function replay() {
 function checkAllAnswered() {
   if (state?.phase !== "question") return;
   if (isTurn()) {
-    if (state.step === "cat") { if (answers[state.active]) setTimeout(resolveCat, 400); return; }
+    if (state.step === "cat") { if (answers[state.chooser || state.active]) setTimeout(resolveCat, 400); return; }
     const need = state.step === "steal" ? state.stealer : state.active;
     const ch = need && answers[need] ? answers[need].choice : null;
     if (ch !== null && (ch >= 0 || (state.step === "place" && ch <= -2))) setTimeout(reveal, 600);

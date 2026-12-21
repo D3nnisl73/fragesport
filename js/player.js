@@ -323,11 +323,12 @@ function renderBonus() {
 function renderCat() {
   const key = state.qKey, tag = `${code}:${key}:${state.startAt}`;
   const cats = state.cats || [];
-  if (state.active !== uid) return msg("🤔", `${state.activeName} väljer kategori…`, cats.map(c => c.l).join("  ·  "));
+  const chooser = state.chooser || state.active;
+  if (chooser !== uid) return msg("🤔", state.active === uid ? `${state.chooserName} väljer kategori åt dig…` : `${state.chooserName || state.activeName} väljer kategori åt ${state.activeName}…`, cats.map(c => c.l).join("  ·  "));
   if (myAnswerKey === tag || localStorage.getItem("quiz.ans") === tag) return msg("📨", "Kategori vald", "Titta på TV:n…");
   show("vQ");
-  $("#qNum").textContent = "🎯 Din tur!";
-  $("#qText").textContent = "Välj kategori";
+  $("#qNum").textContent = state.active === uid ? "🎯 Din tur!" : `🎯 ${state.activeName}s tur`;
+  $("#qText").textContent = state.active === uid ? "Välj kategori" : `Välj kategori åt ${state.activeName}`;
   const box = $("#qAnswers");
   box.className = "answers" + (cats.length <= 2 ? " two" : "");
   box.innerHTML = cats.map((c, i) => `<button data-i="${i}" style="background:${COLORS[i % COLORS.length]};font-size:20px">${esc(c.l)}</button>`).join("");
