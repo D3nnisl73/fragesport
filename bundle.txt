@@ -1,0 +1,850 @@
+=====FIL: host.html 21936f813148=====
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="robots" content="noindex">
+<title>Frågesport – värd</title>
+<link rel="stylesheet" href="css/style.css?v=5">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+</head>
+<body>
+<div class="host stack">
+  <div class="row" style="justify-content:space-between">
+    <div class="brand" style="font-size:22px">Fråge<b>sport</b> <span class="muted" style="font-weight:400">· värd</span></div>
+    <div class="row">
+      <span class="chip hidden" id="codeChip"></span>
+      <button class="ghost small hidden" id="logoutBtn" style="padding:6px 12px">Logga ut</button>
+    </div>
+  </div>
+
+  <!-- Inloggning för administratörer -->
+  <section id="vLogin" class="panel stack hidden">
+    <h2>Logga in som värd</h2>
+    <p class="muted small">Bara administratörer kan skapa och styra spel. Spelarna behöver inte logga in.</p>
+    <input type="email" id="loginEmail" autocomplete="username" placeholder="E-post">
+    <input type="password" id="loginPw" autocomplete="current-password" placeholder="Lösenord">
+    <button id="loginBtn">Logga in</button>
+    <button class="ghost" id="resetBtn">Glömt lösenordet?</button>
+    <p id="loginErr" class="small"></p>
+  </section>
+
+  <!-- Steg 1: ladda frågor -->
+  <section id="vLoad" class="panel stack hidden">
+    <h2>1. Välj spel</h2>
+    <div class="stack" style="gap:8px">
+      <div class="muted small">⏳ Tidslinje – alla placerar korten efter årtal på mobilen, först till 10 kort vinner</div>
+      <select id="tlVariant">
+        <option value="all">Alla samtidigt – var och en på sin egen tidslinje</option>
+        <option value="turn">En i taget – de andra kan trycka 🙋 och gissa</option>
+      </select>
+      <button class="ghost" data-deck="spel/tidslinje-ljud.json">🔊 Ljud (som Sounder) – 250 ljud</button>
+      <button class="ghost" data-deck="spel/tidslinje-musik.json">🎵 Låtar (som Hitster) – 250 låtar</button>
+      <button class="ghost" data-deck="spel/tidslinje-handelser.json">📅 Händelser (som När då då) – 250 kort</button>
+      <div class="muted small" style="margin-top:6px">❓ Frågesport – frågorna slumpas, du väljer hur många</div>
+      <button class="ghost" data-deck="spel/fragor-blandat.json">❓ Blandade frågor (250 st)</button>
+      <div class="muted small" style="margin-top:6px">…eller välj en egen fil med frågor eller kort nedan</div>
+    </div>
+    <p class="muted small">Frågorna med rätt svar stannar på den här enheten. Spelarna får bara se frågan och alternativen, och rätt svar först när tiden har gått ut.</p>
+    <input type="file" id="file" accept=".json,application/json">
+    <details>
+      <summary class="muted">…eller klistra in JSON</summary>
+      <textarea id="paste" rows="8" placeholder='{"title":"…","questions":[…]}' style="margin-top:10px"></textarea>
+      <button class="ghost" id="pasteBtn" style="margin-top:10px">Använd inklistrad text</button>
+    </details>
+    <button class="ghost" id="exampleBtn">Prova med exempelfrågorna</button>
+    <p id="loadInfo"></p>
+    <div id="tlOpts" class="stack hidden" style="gap:8px">
+      <div id="catRow" class="stack hidden" style="gap:6px">
+        <div class="muted small">🎡 Kategori för varje kort</div>
+        <select id="catMode">
+          <option value="random">Slumpen – ett hjul snurrar på TV:n</option>
+          <option value="player">Spelaren väljer på mobilen (en i taget)</option>
+          <option value="off">Inga kategorier – helt blandat</option>
+        </select>
+      </div>
+      <div id="optRow" class="stack hidden" style="gap:6px">
+        <div class="muted small">🎵 Svarsalternativ (vad/vilken låt)</div>
+        <select id="optMode">
+          <option value="after">Först efter rätt årtal – bonusfråga</option>
+          <option value="direct">Direkt, samtidigt som årtalet</option>
+          <option value="never">Aldrig – bara årtal</option>
+        </select>
+      </div>
+      <div class="row" style="gap:10px;align-items:center">
+        <span class="muted small">⏱️ Svarstid</span>
+        <button class="ghost" id="tMinus" style="padding:6px 14px">−</button>
+        <b id="tVal" style="min-width:2.5em;text-align:center">30</b><span class="small">sekunder</span>
+        <button class="ghost" id="tPlus" style="padding:6px 14px">+</button>
+      </div>
+    </div>
+    <button id="createBtn" disabled>Skapa spelrum</button>
+    <div id="resumeBox" class="hidden">
+      <p class="muted small">Du har ett pågående spel på den här enheten.</p>
+      <button class="ghost" id="resumeBtn">Återuppta spel</button>
+    </div>
+  </section>
+
+  <!-- Steg 2: spelet -->
+  <section id="vGame" class="hidden stack">
+    <div class="panel stack">
+      <div class="row" style="justify-content:space-between">
+        <h2 id="phaseTitle" style="margin:0"></h2>
+        <span class="muted" id="phaseInfo"></span>
+      </div>
+      <div id="qPreview" class="hidden">
+        <p style="font-weight:700;margin:0 0 6px" id="pvText"></p>
+        <p class="small muted" id="pvAnswer"></p>
+      </div>
+      <div id="controls" class="row"></div>
+    </div>
+
+    <div class="panel stack" id="lobbyBox">
+      <h3>Visa på TV:n</h3>
+      <p class="small">Öppna den här adressen på TV:n eller casta den:</p>
+      <p><code id="tvUrl"></code></p>
+      <div class="row">
+        <button class="ghost" id="openTv">Öppna TV-vyn</button>
+        <button class="ghost" id="copyTv">Kopiera länk</button>
+      </div>
+      <p class="small muted">Från Home Assistant eller en dator med <code>catt</code>:<br><code id="cattCmd"></code></p>
+      <h3 style="margin-top:14px">Spelare ansluter via</h3>
+      <div class="row" style="align-items:flex-start;gap:16px">
+        <div id="qrSmall" style="width:120px;background:#fff;border-radius:12px;padding:6px"></div>
+        <div><p><code id="joinUrl"></code></p><p class="muted small">eller kod <b id="codeTxt"></b></p></div>
+      </div>
+    </div>
+
+    <div class="panel stack">
+      <div class="row" style="justify-content:space-between"><h3 style="margin:0">Spelare (<span id="pCount">0</span>)</h3><span class="muted small" id="ansCount"></span></div>
+      <table id="pTable"></table>
+    </div>
+
+    <button class="danger" id="endBtn">Avsluta och ta bort spelet</button>
+  </section>
+</div>
+<script type="module" src="js/host.js?v=10"></script>
+</body>
+</html>
+=====FIL: js/host.js 18bfa347b3a7=====
+import {
+  db, ref, onValue, set, update, get, remove, serverTimestamp, runTransaction,
+  serverNow, $, esc, joinUrl, qrSvg, calcPoints, SHAPES,
+  auth, signInWithEmailAndPassword, signOut, sendPasswordResetEmail
+} from "./common.js?v=3";
+
+let uid, code, quiz = null, state = null, players = {}, answers = {};
+let unsubs = [], ansUnsub = null, tick = null, autoTimer = null, busy = false, wakeLock = null;
+
+const LS = "quiz.host";
+const save = () => localStorage.setItem(LS, JSON.stringify({ code, quiz }));
+const isTL = () => quiz?.mode === "timeline";
+const isTurn = () => isTL() && quiz.variant === "turn";
+const total = () => isTL() ? quiz.cards.length : quiz.questions.length;
+const itemAt = i => isTL() ? quiz.cards[quiz.order[i]] : quiz.questions[i];
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function lobbyState() {
+  const st = { phase: "lobby", total: total(), title: quiz.title };
+  if (isTL()) { st.mode = "timeline"; st.target = quiz.target; st.variant = quiz.variant || "all"; st.tokens = !!quiz.tokens; st.extraTurn = !!quiz.extraTurn; }
+  st.auto = !!quiz.auto;
+  return st;
+}
+
+// ---------- Frågor ----------
+function normMedia(m, label, defWhen) {
+  if (!m) return null;
+  const media = { ...m };
+  if (!["youtube", "audio", "video", "image"].includes(media.type)) throw new Error(`${label}: okänd mediatyp "${media.type}".`);
+  if (media.type === "youtube" && media.id) media.id = ytId(media.id);
+  if (media.type === "image") media.when = "during";
+  media.when = media.when === "during" || media.when === "before" ? media.when : defWhen;
+  return media;
+}
+const clamp = (v, a, b, d) => Math.min(Math.max(+v || d, a), b);
+
+// Tidslinje (Hitster / Sounder / När då då): kort med årtal som placeras i ordning
+function normalizeTimeline(data) {
+  const list = data.cards;
+  if (!Array.isArray(list) || list.length < 3) throw new Error("En tidslinje behöver minst 3 kort (lista \"cards\").");
+  const cards = list.map((c, i) => {
+    const year = parseInt(c.year, 10);
+    const label = `Kort ${i + 1}`;
+    if (!Number.isFinite(year)) throw new Error(`${label} saknar årtal (year).`);
+    if (!c.title) throw new Error(`${label} saknar titel (title).`);
+    const media = normMedia(c.media, label, "during");
+    let options = Array.isArray(c.options) && c.options.length >= 2 ? c.options.slice(0, 4).map(String) : null;
+    let correct = c.correct;
+    if (options) {
+      if (typeof correct === "string") correct = options.indexOf(correct);
+      if (!Number.isInteger(correct) || correct < 0 || correct >= options.length) throw new Error(`${label} har inget giltigt rätt svar för bonusfrågan.`);
+    } else correct = null;
+    const kind = c.kind || (media ? "sound" : "event");
+    const clue = c.clue || (media ? (kind === "song" ? "🎵 Lyssna – när kom låten?" : "🔊 Lyssna – när hörde vi det här?") : String(c.title));
+    return { year, title: String(c.title), sub: c.sub ? String(c.sub) : "", clue, kind, media, image: c.image || null, options, correct,
+      cat: c.cat ? String(c.cat) : null, approx: !!c.approx };
+  });
+  // Kategorier (som När då då): bara om kortleken har dem och korten är märkta
+  let categories = null;
+  if (data.categories && typeof data.categories === "object") {
+    const keys = Object.keys(data.categories).filter(k => cards.some(c => c.cat === k));
+    if (keys.length >= 2) { categories = {}; keys.forEach(k => { categories[k] = String(data.categories[k]); }); }
+  }
+  return {
+    title: data.title || "Tidslinje", mode: "timeline", cards, categories,
+    tokens: !!data.tokens, extraTurn: !!data.extraTurn,
+    target: clamp(data.target, 3, 30, 10), time: clamp(data.time, 10, 240, 30)
+  };
+}
+
+function normalize(data) {
+  if (data && !Array.isArray(data) && (data.mode === "timeline" || Array.isArray(data.cards))) return normalizeTimeline(data);
+  const list = Array.isArray(data) ? data : data.questions;
+  if (!Array.isArray(list) || !list.length) throw new Error("Hittar inga frågor (förväntar en lista \"questions\").");
+  const questions = list.map((q, i) => {
+    const text = q.text ?? q.q ?? q.question;
+    const options = q.options ?? q.answers;
+    let correct = q.correct;
+    if (!text) throw new Error(`Fråga ${i + 1} saknar text.`);
+    if (!Array.isArray(options) || options.length < 2 || options.length > 4) throw new Error(`Fråga ${i + 1} ska ha 2–4 svarsalternativ.`);
+    if (typeof correct === "string") correct = options.indexOf(correct);
+    if (!Number.isInteger(correct) || correct < 0 || correct >= options.length) throw new Error(`Fråga ${i + 1} har inget giltigt rätt svar (correct = index 0–${options.length - 1}).`);
+    const media = normMedia(q.media, `Fråga ${i + 1}`, "before");
+    return {
+      text: String(text), options: options.map(String), correct,
+      time: Math.min(Math.max(+q.time || 20, 5), 240),
+      points: +q.points || 1000,
+      image: q.image || null, media
+    };
+  });
+  return { title: data.title || "Frågesport", questions };
+}
+function ytId(s) {
+  const m = String(s).match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/);
+  return m ? m[1] : String(s);
+}
+function setQuiz(data) {
+  try {
+    quiz = normalize(data);
+    tlOpts();
+    $("#loadInfo").innerHTML = isTL()
+      ? `✅ <b>${esc(quiz.title)}</b> · Tidslinje · ${quiz.cards.length} kort · först till ${quiz.target}${quiz.tokens ? " · 🪙 polletter" : ""}${quiz.extraTurn ? " · 🔁 extra tur vid rätt gissat ljud" : ""}`
+      : `✅ <b>${esc(quiz.title)}</b> · ${quiz.questions.length} frågor
+        <label class="row small" style="gap:8px;margin-top:8px">🎲 Spela <input id="qCount" type="number" min="1" max="${quiz.questions.length}" value="${Math.min(15, quiz.questions.length)}" style="width:80px"> slumpade frågor av ${quiz.questions.length}</label>`;
+    $("#createBtn").disabled = false;
+  } catch (e) {
+    quiz = null; $("#createBtn").disabled = true;
+    $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ ${esc(e.message)}</span>`;
+  }
+}
+$("#file").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { setQuiz(JSON.parse(await f.text())); } catch (err) { setQuiz({ questions: [] }); $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ Filen är inte giltig JSON: ${esc(err.message)}</span>`; }
+};
+$("#pasteBtn").onclick = () => {
+  try { setQuiz(JSON.parse($("#paste").value)); } catch (err) { $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ Ogiltig JSON: ${esc(err.message)}</span>`; }
+};
+document.querySelectorAll("[data-deck]").forEach(b => b.onclick = async () => {
+  try { setQuiz(await (await fetch(b.dataset.deck + "?t=" + Date.now())).json()); }
+  catch (err) { $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ Kunde inte hämta kortleken: ${esc(err.message)}</span>`; }
+});
+// Inställningar för tidslinje: kategori (spelaren/slumpen) och svarstid i sekunder
+let tlTime = null;
+function tlOpts() {
+  const box = $("#tlOpts"); if (!box) return;
+  box.classList.toggle("hidden", !isTL());
+  $("#catRow").classList.toggle("hidden", !quiz?.categories);
+  const hasOpts = isTL() && quiz.cards.some(c => c.options);
+  $("#optRow").classList.toggle("hidden", !hasOpts);
+  if (hasOpts) $("#optMode").value = quiz.tokens ? "after" : "direct";
+  if (isTL()) { tlTime = quiz.time; $("#tVal").textContent = tlTime; }
+}
+const stepT = d => { if (tlTime == null) return; tlTime = Math.min(Math.max(tlTime + d, 10), 120); $("#tVal").textContent = tlTime; };
+if ($("#tMinus")) { $("#tMinus").onclick = () => stepT(-5); $("#tPlus").onclick = () => stepT(5); }
+$("#exampleBtn").onclick = async () => setQuiz(await (await fetch("exempel-fragor.json")).json());
+
+// ---------- Rum ----------
+function newCode() {
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  return Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join("");
+}
+$("#createBtn").onclick = async () => {
+  $("#createBtn").disabled = true;
+  for (let i = 0; i < 8; i++) {
+    const c = newCode();
+    const r = await runTransaction(ref(db, `rooms/${c}/meta`), cur => cur ? undefined : { hostUid: uid, createdAt: Date.now(), title: quiz.title });
+    if (r.committed) {
+      code = c;
+      if (isTL()) {
+        quiz.order = shuffle(quiz.cards.map((_, k) => k));
+        quiz.variant = $("#tlVariant")?.value === "turn" ? "turn" : "all";
+        quiz.turnOrder = []; quiz.turnPos = -1; quiz.lastStealer = null; quiz.keepActive = false;
+        if (tlTime) quiz.time = tlTime;
+        const cm = $("#catMode")?.value || "random";
+        quiz.catMode = quiz.categories && cm !== "off" ? (cm === "player" && quiz.variant === "turn" ? "player" : "random") : null;
+        const om = $("#optMode")?.value;
+        quiz.optMode = quiz.cards.some(c => c.options) && (om === "after" || om === "never") ? om : "direct";
+      }
+      if (!isTL()) {                                   // slumpa fram valt antal frågor ur paketet
+        quiz.pool = quiz.pool || quiz.questions;
+        quiz.pick = Math.min(Math.max(parseInt($("#qCount")?.value) || quiz.pool.length, 1), quiz.pool.length);
+        quiz.questions = shuffle([...quiz.pool]).slice(0, quiz.pick);
+      }
+      quiz.auto = false;                               // programledaren är borttagen
+      await set(ref(db, `rooms/${code}/state`), lobbyState());
+      save(); return openGame();
+    }
+  }
+  alert("Kunde inte skapa rum. Försök igen.");
+  $("#createBtn").disabled = false;
+};
+$("#resumeBtn").onclick = () => openGame();
+
+function openGame() {
+  $("#vLoad").classList.add("hidden"); $("#vGame").classList.remove("hidden");
+  $("#codeChip").textContent = code; $("#codeChip").classList.remove("hidden");
+  $("#codeTxt").textContent = code;
+  const tv = new URL("tv.html?r=" + code, joinUrl(code).split("?")[0]).href;
+  $("#tvUrl").textContent = tv;
+  $("#cattCmd").textContent = `catt cast_site ${tv}`;
+  $("#joinUrl").textContent = joinUrl(code);
+  $("#qrSmall").innerHTML = qrSvg(joinUrl(code), 4);
+  $("#openTv").onclick = () => window.open(tv, "_blank");
+  $("#copyTv").onclick = () => navigator.clipboard?.writeText(tv).then(() => { $("#copyTv").textContent = "Kopierad ✓"; });
+  keepAwake();
+  unsubs.forEach(u => u()); unsubs = [];
+  unsubs.push(onValue(ref(db, `rooms/${code}/players`), s => { players = s.val() || {}; renderPlayers(); checkAllAnswered(); }));
+  unsubs.push(onValue(ref(db, `rooms/${code}/state`), s => { state = s.val(); renderControls(); }));
+  unsubs.push(onValue(ref(db, `rooms/${code}/meta`), s => { if (!s.exists()) reset(); }));
+  // Spelledare: en spelare som får trycka "Nästa" på sin mobil
+  lastCmd = null;
+  unsubs.push(onValue(ref(db, `rooms/${code}/leader`), s => { leader = s.val(); renderPlayers(); }));
+  unsubs.push(onValue(ref(db, `rooms/${code}/cmd`), s => {
+    const c = s.val();
+    if (lastCmd === null) { lastCmd = c?.n || 0; return; }
+    if (!c || c.n <= lastCmd) return;
+    lastCmd = c.n; leaderCmd(c);
+  }));
+}
+
+let leader = null, lastCmd = null, autoNext = null;
+async function leaderCmd(c) {
+  if (!state || !quiz || busy) return;
+  if (c.ph !== state.phase || (c.q || "") !== (state.qKey || "")) return; // gammalt eller dubbelt tryck
+  busy = true;
+  try {
+    const i = state.qIndex ?? -1, last = i >= total() - 1 || (isTL() && !!state.winner);
+    if (state.phase === "lobby") await goQuestion(0);
+    else if (state.phase === "media") await startAnswering();
+    else if (state.phase === "question") await reveal();
+    else if (state.phase === "spin") await chooseCat(i, state.cat);
+    else if (state.phase === "reveal" || state.phase === "leaderboard") await (last ? finish() : goQuestion(i + 1));
+  } catch (e) { console.error(e); }
+  busy = false;
+}
+
+function reset() {
+  unsubs.forEach(u => u()); unsubs = []; clearInterval(tick); clearTimeout(autoTimer);
+  localStorage.removeItem(LS); location.href = location.pathname;
+}
+$("#endBtn").onclick = async () => {
+  if (!confirm("Avsluta spelet och ta bort rummet?")) return;
+  await remove(ref(db, `rooms/${code}`)); reset();
+};
+
+// ---------- Spelare ----------
+function sortedPlayers() {
+  return Object.entries(players).filter(([, p]) => p && p.name)
+    .map(([id, p]) => ({ id, ...p, score: p.score || 0 }))
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+}
+function renderPlayers() {
+  const list = sortedPlayers();
+  $("#pCount").textContent = list.length;
+  const key = state?.qKey;
+  $("#pTable").innerHTML = list.map(p => `<tr>
+    <td>${p.id === leader ? "👑 " : ""}${esc(p.name)} ${state?.phase === "question" && answers[p.id] ? "✓" : ""}</td>
+    <td style="text-align:right;font-weight:700">${p.score}</td>
+    <td style="text-align:right;width:40px"><button class="ghost small" data-lead="${p.id}" title="Gör till spelledare" style="padding:4px 10px;${p.id === leader ? "border-color:#f5b301" : "opacity:.5"}">👑</button></td>
+    <td style="text-align:right;width:40px"><button class="ghost small" data-kick="${p.id}" style="padding:4px 10px">✕</button></td></tr>`).join("")
+    || `<tr><td class="muted">Inga spelare än.</td></tr>`;
+  $("#pTable").querySelectorAll("[data-lead]").forEach(b => b.onclick = () =>
+    set(ref(db, `rooms/${code}/leader`), b.dataset.lead === leader ? null : b.dataset.lead));
+  $("#pTable").querySelectorAll("[data-kick]").forEach(b => b.onclick = () => {
+    const p = players[b.dataset.kick];
+    if (confirm(`Ta bort ${p?.name}?`)) remove(ref(db, `rooms/${code}/players/${b.dataset.kick}`));
+  });
+  if (key) $("#ansCount").textContent = state.phase === "question" ? `${Object.keys(answers).length} har svarat` : "";
+}
+
+// ---------- Spelflöde ----------
+function btn(label, fn, cls = "") {
+  const b = document.createElement("button"); b.textContent = label; if (cls) b.className = cls;
+  b.onclick = async () => { if (busy) return; busy = true; b.disabled = true; try { await fn(); } catch (e) { alert(e.message); } busy = false; b.disabled = false; };
+  return b;
+}
+function renderControls() {
+  if (!state) return;
+  const c = $("#controls"); c.innerHTML = "";
+  clearInterval(tick);
+  if (ansUnsub) { ansUnsub(); ansUnsub = null; }
+  const ph = state.phase, i = state.qIndex ?? -1, q = quiz && i >= 0 && ph !== "spin" && state.step !== "cat" ? itemAt(i) : null;
+  const last = !quiz || i >= total() - 1 || (isTL() && !!state.winner);
+  $("#lobbyBox").classList.toggle("hidden", ph !== "lobby");
+  $("#qPreview").classList.toggle("hidden", !q || ph === "lobby" || ph === "final");
+  if (q) {
+    if (isTL()) {
+      $("#pvText").textContent = `${i + 1}. ${q.title}${q.sub ? " – " + q.sub : ""}`;
+      $("#pvAnswer").textContent = `${state.catLabel ? state.catLabel + " · " : ""}Årtal: ${q.year}${q.options ? ` · Bonus: ${q.options[q.correct]}` : ""}`;
+    } else {
+      $("#pvText").textContent = `${i + 1}. ${q.text}`;
+      $("#pvAnswer").textContent = `Rätt svar: ${SHAPES[q.correct]} ${q.options[q.correct]}`;
+    }
+  }
+  const titles = { spin: "🎡 Hjulet snurrar", lobby: "Väntar på spelare", media: "Klippet visas", question: "Svarstid pågår", reveal: "Rätt svar visas", leaderboard: "Topplista", final: "Spelet är slut" };
+  if (isTurn() && ph === "question") titles.question = state.step === "cat" ? `🎯 ${state.activeName} väljer kategori` : state.step === "steal" ? `🙋 ${state.stealerName} gissar` : state.step === "bonus" ? "🎵 Bonusfråga" : `🎯 ${state.activeName}s tur`;
+  if (!isTurn() && ph === "question" && state.step === "bonus") titles.question = "🎵 Bonusfråga";
+  $("#phaseTitle").textContent = titles[ph] || ph;
+  const unit = isTL() ? "Kort" : "Fråga";
+  $("#phaseInfo").textContent = q ? `${unit} ${i + 1}/${total()}` : "";
+  if (!quiz) { c.innerHTML = `<p class="result-bad">Frågorna finns inte på den här enheten. Avsluta spelet och skapa ett nytt.</p>`; return; }
+
+  if (ph === "lobby") c.append(btn("Starta spelet ▶", () => goQuestion(0)));
+  if (ph === "spin") c.append(btn("Fortsätt ▶", () => chooseCat(i, state.cat), "ghost"));
+  if (ph === "media") {
+    c.append(btn("Visa svarsalternativ ▶", startAnswering), btn("Spela klippet igen ↺", replay, "ghost"));
+  }
+  if (ph === "question") {
+    answers = {};
+    ansUnsub = (onValue(ref(db, `rooms/${code}/answers/${state.qKey}`), s => { answers = s.val() || {}; renderPlayers(); checkAllAnswered(); }));
+    c.append(btn(state.step === "cat" ? "Slumpa kategori 🎲" : "Avsluta frågan nu", reveal, "ghost"));
+    if (q && q.media && q.media.type !== "image") c.append(btn("Spela klippet igen ↺", replay, "ghost"));
+    tick = setInterval(() => {
+      const left = state.startAt + state.duration * 1000 - serverNow();
+      $("#phaseInfo").textContent = `${unit} ${i + 1}/${total()} · ${Math.max(0, Math.ceil(left / 1000))} s`;
+      if (left <= 0) reveal();
+    }, 250);
+  }
+  if (ph === "reveal") c.append(btn("Visa topplista ▶", () => update(ref(db, `rooms/${code}/state`), { phase: "leaderboard" })));
+  if (ph === "reveal" || ph === "leaderboard") c.append(btn(last ? "Visa slutresultat 🏆" : (isTL() ? "Nästa kort ▶" : "Nästa fråga ▶"), () => last ? finish() : goQuestion(i + 1), ph === "reveal" ? "ghost" : ""));
+  if (ph === "final") c.append(btn(isTL() ? "Spela igen med samma kort" : quiz.pool && quiz.pick < quiz.pool.length ? "Spela igen med nya slumpade frågor" : "Spela igen med samma frågor", restart, "ghost"));
+  clearTimeout(autoNext);
+  if (quiz.auto && ph === "reveal") {
+    const key = state.qKey;
+    autoNext = setTimeout(async () => {
+      if (state?.phase !== "reveal" || state.qKey !== key || busy) return;
+      busy = true;
+      try { await (last ? finish() : goQuestion(i + 1)); } catch (e) { console.error(e); }
+      busy = false;
+    }, (state.winner ? 14 : isTurn() ? 12 : 11) * 1000);
+  }
+  renderPlayers();
+}
+
+function publicQuestion(q) {
+  return { text: q.text, options: q.options, image: q.image, media: q.media };
+}
+async function goQuestion(i) {
+  clearTimeout(autoTimer);
+  if (isTL()) return quiz.catMode && quiz.categories ? goCategory(i) : goCard(i);
+  const q = quiz.questions[i];
+  const base = { qIndex: i, qKey: "q" + i, total: quiz.questions.length, question: publicQuestion(q), replay: 0, correct: null, counts: null, startAt: null, duration: q.time, auto: !!quiz.auto };
+  if (q.media && q.media.when === "before") {
+    await set(ref(db, `rooms/${code}/state`), { ...base, phase: "media" });
+    const len = (q.media.end ?? 0) - (q.media.start ?? 0);
+    if (len > 0) autoTimer = setTimeout(() => { if (state?.phase === "media" && state.qIndex === i) startAnswering(); }, (len + 2) * 1000);
+  } else {
+    await set(ref(db, `rooms/${code}/state`), { ...base, phase: "question", startAt: serverTimestamp() });
+  }
+}
+// Tidslinje: dela ut startkort till nya spelare och visa nästa kort
+function dealStart(upd) {
+  const years = quiz.cards.map(k => k.year), lo = Math.min(...years), hi = Math.max(...years);
+  sortedPlayers().forEach(p => {
+    if (!Array.isArray(p.tl) || !p.tl.length) {
+      const y = lo + Math.floor(Math.random() * (hi - lo + 1));
+      upd[`players/${p.id}/tl`] = [{ y, t: "Startkort" }];
+      upd[`players/${p.id}/score`] = 1;
+      if (quiz.tokens) upd[`players/${p.id}/tokens`] = 2;     // Hitster: alla börjar med 2 polletter
+    }
+  });
+}
+// En i taget: nästa spelare blir aktiv (eller samma igen vid extra tur / överhoppad låt)
+function nextActive(upd) {
+  const ids = sortedPlayers().map(p => p.id);
+  quiz.turnOrder = (quiz.turnOrder || []).filter(id => ids.includes(id));
+  ids.forEach(id => { if (!quiz.turnOrder.includes(id)) quiz.turnOrder.push(id); });
+  if (!quiz.turnOrder.length) throw new Error("Inga spelare har anslutit ännu.");
+  if (!(quiz.keepActive && quiz.turnPos >= 0 && quiz.turnPos < quiz.turnOrder.length))
+    quiz.turnPos = ((quiz.turnPos ?? -1) + 1) % quiz.turnOrder.length;
+  quiz.keepActive = false;
+  save();
+  const aid = quiz.turnOrder[quiz.turnPos];
+  return activeInfo(aid, upd);
+}
+function activeInfo(aid, upd) {
+  const ap = players[aid] || {};
+  const atl = upd[`players/${aid}/tl`] || (Array.isArray(ap.tl) ? ap.tl : []);
+  return { step: "place", active: aid, activeName: ap.name || "", activeTl: atl,
+    activeSlot: null, activeGuess: null, stealer: null, stealerName: null, bought: null };
+}
+const tok = id => players[id]?.tokens || 0;
+const optMode = () => quiz?.optMode || "direct";
+// Bonusfråga (dolda svarsalternativ): visa alternativen först för den/de som placerat rätt
+async function startBonus(i, ids) {
+  const c = itemAt(i);
+  await update(ref(db, `rooms/${code}/state`), {
+    step: "bonus", qKey: `q${i}b`, bonusIds: ids,
+    question: { ...state.question, text: c.kind === "song" ? "🎵 Bonus: vilken låt är det?" : "🔊 Bonus: vad är det?", options: c.options },
+    startAt: serverTimestamp(), duration: 15
+  });
+}
+const ins = (tl, Y, t, a) => { const k = tl.findIndex(x => x.y > Y); const e = { y: Y, t }; if (a) e.a = 1; tl.splice(k < 0 ? tl.length : k, 0, e); };
+// Kategorier: vilka har kort kvar, och lägg ett kort ur vald kategori på plats i
+function catsLeft(i) {
+  const n = {};
+  for (let j = i; j < quiz.order.length; j++) { const c = quiz.cards[quiz.order[j]].cat; if (c && quiz.categories[c]) n[c] = 1; }
+  return Object.keys(quiz.categories).filter(k => n[k]);
+}
+function useCat(i, cat) {
+  for (let j = i; j < quiz.order.length; j++)
+    if (quiz.cards[quiz.order[j]].cat === cat) { [quiz.order[i], quiz.order[j]] = [quiz.order[j], quiz.order[i]]; break; }
+  save();
+}
+function tlBase(i) {
+  return { mode: "timeline", variant: quiz.variant || "all", target: quiz.target, title: quiz.title, qIndex: i, total: total(), replay: 0,
+    tokens: !!quiz.tokens, extraTurn: !!quiz.extraTurn, winner: null, reveal: null, auto: false };
+}
+async function goCategory(i) {
+  clearTimeout(autoTimer);
+  const keys = catsLeft(i);
+  if (keys.length < 2) { if (keys[0]) useCat(i, keys[0]); return goCard(i, { cat: keys[0] ? quiz.categories[keys[0]] : null }); }
+  const cats = keys.map(k => ({ k, l: quiz.categories[k] }));
+  const upd = {};
+  dealStart(upd);
+  const base = { ...tlBase(i), qKey: `q${i}c`, question: null, cats, cat: null, catLabel: null };
+  if (isTurn()) Object.assign(base, nextActive(upd));
+  if (quiz.catMode === "player" && isTurn()) {
+    upd.state = { ...base, phase: "question", step: "cat", startAt: serverTimestamp(), duration: 30 };
+  } else {
+    const k = Math.floor(Math.random() * cats.length);
+    upd.state = { ...base, phase: "spin", cat: k, spinAt: serverTimestamp() };
+    autoTimer = setTimeout(() => { if (state?.phase === "spin" && state.qIndex === i) chooseCat(i, k); }, 6000);
+  }
+  await update(ref(db, `rooms/${code}`), upd);
+}
+async function chooseCat(i, k) {
+  const c = state.cats[k];
+  useCat(i, c.k);
+  await goCard(i, { keep: isTurn(), cat: c.l });
+}
+async function resolveCat() {
+  if (state?.step !== "cat" || revealing === state.qKey) return;
+  revealing = state.qKey; clearInterval(tick);
+  const a = answers[state.active], n = state.cats.length;
+  const k = a && Number.isInteger(a.choice) && a.choice >= 0 && a.choice < n ? a.choice : Math.floor(Math.random() * n);
+  await chooseCat(state.qIndex, k);
+}
+// Tidslinje: dela ut startkort till nya spelare och visa nästa kort
+async function goCard(i, o = {}) {
+  const c = itemAt(i);
+  const upd = {};
+  dealStart(upd);
+  const base = {
+    ...tlBase(i), qKey: "q" + i, catLabel: o.cat || null, cats: null, step: null, bonusIds: null,
+    question: { text: c.clue, kind: c.kind, media: c.media, image: c.image, options: optMode() === "direct" ? c.options : null },
+    duration: quiz.time, startAt: null
+  };
+  if (isTurn()) Object.assign(base, o.keep && state?.active && players[state.active] ? activeInfo(state.active, upd) : nextActive(upd));
+  if (c.media && c.media.when === "before") {
+    upd.state = { ...base, phase: "media" };
+    await update(ref(db, `rooms/${code}`), upd);
+    const len = (c.media.end ?? 0) - (c.media.start ?? 0);
+    if (len > 0) autoTimer = setTimeout(() => { if (state?.phase === "media" && state.qIndex === i) startAnswering(); }, (len + 2) * 1000);
+  } else {
+    upd.state = { ...base, phase: "question", startAt: serverTimestamp() };
+    await update(ref(db, `rooms/${code}`), upd);
+  }
+}
+async function revealCard() {
+  const i = state.qIndex, c = itemAt(i), key = "q" + i, Y = c.year;
+  const ans = (await get(ref(db, `rooms/${code}/answers/${key}`))).val() || {};
+  const inBonus = state.step === "bonus";
+  const bAns = inBonus ? (await get(ref(db, `rooms/${code}/answers/q${i}b`))).val() || {} : {};
+  const guessOf = (id, a) => optMode() === "after" ? bAns[id]?.choice : optMode() === "direct" ? a?.guess : null;
+  const upd = {};
+  let okCount = 0;
+  const results = sortedPlayers().map(p => {
+    const a = ans[p.id];
+    const tl = Array.isArray(p.tl) ? p.tl.slice() : [];
+    let ok = false, tk = p.tokens || 0, bought = false;
+    if (a && a.choice === -3 && quiz.tokens && tk >= 3) { ins(tl, Y, c.title, c.approx); ok = true; bought = true; tk -= 3; }
+    else if (a && Number.isInteger(a.choice) && a.choice >= 0 && a.choice <= tl.length) {
+      const s = a.choice;
+      ok = (s === 0 || tl[s - 1].y <= Y) && (s === tl.length || Y <= tl[s].y);
+      if (ok) tl.splice(s, 0, c.approx ? { y: Y, t: c.title, a: 1 } : { y: Y, t: c.title });
+    }
+    if (ok) okCount++;
+    const guessOk = !!(c.options && a && guessOf(p.id, a) === c.correct && !bought);
+    if (guessOk && quiz.tokens) tk = Math.min(5, tk + 1);
+    return { ...p, ok, guessOk, bought, tl, tokens: tk, stars: (p.stars || 0) + (guessOk && !quiz.tokens ? 1 : 0), cards: tl.length, answered: !!a };
+  }).sort((a, b) => b.cards - a.cards || b.stars - a.stars || a.name.localeCompare(b.name));
+  if (optMode() === "after" && c.options && !inBonus) {
+    const ids = results.filter(r => r.ok && !r.bought).map(r => r.id);
+    if (ids.length) return startBonus(i, ids);
+  }
+  results.forEach((r, idx) => {
+    const prev = results[idx - 1];
+    r._rank = prev && prev.cards === r.cards && prev.stars === r.stars ? prev._rank : idx + 1;
+    upd[`players/${r.id}/tl`] = r.tl;
+    upd[`players/${r.id}/score`] = r.cards;
+    upd[`players/${r.id}/stars`] = r.stars;
+    if (quiz.tokens) upd[`players/${r.id}/tokens`] = r.tokens;
+    upd[`players/${r.id}/last`] = { q: r.answered ? key : null, correct: r.ok, guessOk: r.guessOk, bought: r.bought, rank: r._rank, cards: r.cards };
+  });
+  const winner = results.find(r => r.cards >= quiz.target);
+  upd["state/phase"] = "reveal";
+  upd["state/qKey"] = key; upd["state/step"] = null;
+  upd["state/question/text"] = c.clue;
+  upd["state/reveal"] = { year: Y, approx: c.approx, title: c.title, sub: c.sub || "", answer: c.options && optMode() !== "never" ? c.options[c.correct] : null };
+  upd["state/answered"] = Object.keys(ans).length;
+  upd["state/okCount"] = okCount;
+  upd["state/winner"] = winner ? winner.name : null;
+  upd["state/leaderboard"] = results.slice(0, 8).map(r => ({ name: r.name, score: r.cards, stars: r.stars, delta: r.ok ? 1 : 0, rank: r._rank }));
+  await update(ref(db, `rooms/${code}`), upd);
+}
+// En i taget: aktiv spelare har valt – ge snabbaste "Jag vill gissa" chansen
+async function afterPlace() {
+  if (state?.phase !== "question" || state.step !== "place" || revealing === state.qKey) return;
+  revealing = state.qKey;
+  clearInterval(tick);
+  const ans = (await get(ref(db, `rooms/${code}/answers/${state.qKey}`))).val() || {};
+  const a = ans[state.active];
+  const slot = a && Number.isInteger(a.choice) && a.choice >= 0 ? a.choice : null;
+  const guess = a && Number.isInteger(a.guess) ? a.guess : null;
+  if (a && a.choice === -2 && quiz.tokens && tok(state.active) >= 1) {      // Hitster: hoppa över låten för en pollett
+    const i = state.qIndex;
+    await update(ref(db, `rooms/${code}/players/${state.active}`), { tokens: tok(state.active) - 1 });
+    quiz.keepActive = true; save();
+    return i >= total() - 1 ? finish() : goQuestion(i + 1);
+  }
+  if (a && a.choice === -3 && quiz.tokens && tok(state.active) >= 3) {      // Hitster: byt 3 polletter mot kortet
+    await update(ref(db, `rooms/${code}/state`), { bought: true, activeSlot: null, activeGuess: null });
+    state.bought = true;
+    return revealTurn();
+  }
+  const bids = Object.entries(ans)
+    .filter(([id, v]) => id !== state.active && v && v.choice === -1 && players[id]?.name && (!quiz.tokens || tok(id) >= 1))
+    .map(([id, v]) => ({ id, at: v.at || 0, steals: players[id].steals || 0, last: id === quiz.lastStealer ? 1 : 0 }))
+    .sort((x, y) => x.last - y.last || x.steals - y.steals || x.at - y.at);
+  if (!bids.length) {
+    await update(ref(db, `rooms/${code}/state`), { activeSlot: slot, activeGuess: guess });
+    state.activeSlot = slot; state.activeGuess = guess;
+    return revealTurn();
+  }
+  const st = bids[0];
+  quiz.lastStealer = st.id; save();
+  await update(ref(db, `rooms/${code}`), {
+    [`players/${st.id}/steals`]: (players[st.id].steals || 0) + 1,
+    ...(quiz.tokens ? { [`players/${st.id}/tokens`]: tok(st.id) - 1 } : {}),
+    "state/step": "steal", "state/qKey": `q${state.qIndex}s`, "state/activeSlot": slot, "state/activeGuess": guess,
+    "state/stealer": st.id, "state/stealerName": players[st.id].name,
+    "state/startAt": serverTimestamp(), "state/duration": 20
+  });
+}
+async function revealTurn() {
+  const i = state.qIndex, c = itemAt(i), Y = c.year;
+  const fits = (tl, s) => Number.isInteger(s) && s >= 0 && s <= tl.length && (s === 0 || tl[s - 1].y <= Y) && (s === tl.length || Y <= tl[s].y);
+  const aTl = Array.isArray(state.activeTl) ? state.activeTl : [];
+  const tls = {};
+  sortedPlayers().forEach(p => { tls[p.id] = Array.isArray(p.tl) ? p.tl.slice() : []; });
+  let gotId = null, how = null;
+  if (state.bought && tls[state.active]) { gotId = state.active; how = "buy"; }
+  else if (fits(aTl, state.activeSlot) && tls[state.active]) {
+    gotId = state.active; how = "active";
+  } else if (state.stealer && tls[state.stealer]) {
+    const sa = (await get(ref(db, `rooms/${code}/answers/q${i}s/${state.stealer}`))).val();
+    if (sa && sa.choice !== state.activeSlot && fits(aTl, sa.choice)) { gotId = state.stealer; how = "steal"; }
+  }
+  let guess = optMode() === "direct" ? state.activeGuess : null;
+  if (optMode() === "after" && c.options && how === "active") {
+    if (state.step !== "bonus") return startBonus(i, [state.active]);
+    const b = (await get(ref(db, `rooms/${code}/answers/q${i}b/${state.active}`))).val();
+    guess = b && Number.isInteger(b.choice) ? b.choice : null;
+  }
+  if (gotId) ins(tls[gotId], Y, c.title, c.approx);
+  const guessOk = !!(c.options && guess === c.correct && !state.bought);
+  const upd = {};
+  if (quiz.tokens && state.active && players[state.active]) {
+    let t = tok(state.active);
+    if (state.bought) t -= 3;
+    if (guessOk) t = Math.min(5, t + 1);
+    upd[`players/${state.active}/tokens`] = Math.max(0, t);
+  }
+  const results = sortedPlayers().map(p => ({ ...p, tl: tls[p.id], cards: tls[p.id].length,
+    stars: (p.stars || 0) + (guessOk && !quiz.tokens && p.id === state.active ? 1 : 0) }))
+    .sort((a, b) => b.cards - a.cards || b.stars - a.stars || a.name.localeCompare(b.name));
+  results.forEach((r, idx) => {
+    const prev = results[idx - 1];
+    r._rank = prev && prev.cards === r.cards && prev.stars === r.stars ? prev._rank : idx + 1;
+    upd[`players/${r.id}/tl`] = r.tl;
+    upd[`players/${r.id}/score`] = r.cards;
+    upd[`players/${r.id}/stars`] = r.stars;
+    upd[`players/${r.id}/last`] = { q: `q${i}`, correct: r.id === gotId, guessOk: guessOk && r.id === state.active, rank: r._rank, cards: r.cards };
+  });
+  const winner = results.find(r => r.cards >= quiz.target);
+  // Sounder: rätt gissat ljud ger en extra tur
+  const extra = !!(quiz.extraTurn && guessOk && !winner);
+  if (extra) { quiz.keepActive = true; save(); }
+  upd["state/phase"] = "reveal";
+  upd["state/question/text"] = c.clue;
+  upd["state/step"] = null;
+  upd["state/reveal"] = { year: Y, approx: c.approx, title: c.title, sub: c.sub || "", answer: c.options && optMode() !== "never" ? c.options[c.correct] : null,
+    gotId, got: gotId ? players[gotId].name : null, how, guessOk, extra };
+  upd["state/winner"] = winner ? winner.name : null;
+  upd["state/leaderboard"] = results.slice(0, 8).map(r => ({ name: r.name, score: r.cards, stars: r.stars, delta: r.id === gotId ? 1 : 0, rank: r._rank }));
+  await update(ref(db, `rooms/${code}`), upd);
+}
+async function startAnswering() {
+  clearTimeout(autoTimer);
+  await update(ref(db, `rooms/${code}/state`), { phase: "question", startAt: serverTimestamp() });
+}
+async function replay() {
+  await update(ref(db, `rooms/${code}/state`), { replay: (state.replay || 0) + 1 });
+}
+function checkAllAnswered() {
+  if (state?.phase !== "question") return;
+  if (isTurn()) {
+    if (state.step === "cat") { if (answers[state.active]) setTimeout(resolveCat, 400); return; }
+    const need = state.step === "steal" ? state.stealer : state.active;
+    const ch = need && answers[need] ? answers[need].choice : null;
+    if (ch !== null && (ch >= 0 || (state.step === "place" && ch <= -2))) setTimeout(reveal, 600);
+    return;
+  }
+  const ids = state.step === "bonus" ? (state.bonusIds || []) : sortedPlayers().map(p => p.id);
+  if (ids.length && ids.every(id => answers[id])) setTimeout(reveal, 600);
+}
+
+let revealing = null;
+async function reveal() {
+  if (state?.phase !== "question" || revealing === state.qKey) return;
+  if (state.step === "cat") return resolveCat();
+  if (isTurn() && state.step === "place") return afterPlace();
+  revealing = state.qKey;
+  clearInterval(tick);
+  if (isTurn()) return revealTurn();
+  if (isTL()) return revealCard();
+  const i = state.qIndex, q = quiz.questions[i], key = state.qKey;
+  const ans = (await get(ref(db, `rooms/${code}/answers/${key}`))).val() || {};
+  const dur = state.duration * 1000;
+  const counts = q.options.map(() => 0);
+  const upd = {};
+  const list = sortedPlayers();
+  const results = list.map(p => {
+    const a = ans[p.id];
+    if (a && a.choice >= 0 && a.choice < counts.length) counts[a.choice]++;
+    const correct = !!a && a.choice === q.correct;
+    const streak = correct ? (p.streak || 0) + 1 : 0;
+    const points = a ? calcPoints(correct, a.at - state.startAt, dur, q.points, streak) : 0;
+    return { ...p, correct, streak, points, newScore: p.score + points, answered: !!a, choice: a ? a.choice : null };
+  }).sort((a, b) => b.newScore - a.newScore || a.name.localeCompare(b.name));
+  results.forEach((r, idx) => {
+    const rank = idx > 0 && results[idx - 1].newScore === r.newScore ? results[idx - 1]._rank : idx + 1;
+    r._rank = rank;
+    upd[`players/${r.id}/score`] = r.newScore;
+    upd[`players/${r.id}/streak`] = r.streak;
+    upd[`players/${r.id}/last`] = r.answered ? { q: key, correct: r.correct, points: r.points, streak: r.streak, rank } : { q: null, rank };
+  });
+  upd["state/phase"] = "reveal";
+  upd["state/correct"] = q.correct;
+  upd["state/counts"] = counts;
+  upd["state/answered"] = Object.keys(ans).length;
+  upd["state/leaderboard"] = results.slice(0, 8).map(r => ({ name: r.name, score: r.newScore, delta: r.points, rank: r._rank }));
+  await update(ref(db, `rooms/${code}`), upd);
+}
+async function finish() {
+  const list = sortedPlayers();
+  if (isTL()) list.sort((a, b) => b.score - a.score || (b.stars || 0) - (a.stars || 0) || a.name.localeCompare(b.name));
+  const lb = list.map((p, idx) => ({ name: p.name, score: p.score, stars: p.stars || 0, rank: idx + 1 }));
+  for (let k = 1; k < lb.length; k++) if (lb[k].score === lb[k - 1].score && lb[k].stars === lb[k - 1].stars) lb[k].rank = lb[k - 1].rank;
+  const upd = { "state/phase": "final", "state/leaderboard": lb.slice(0, 10) };
+  list.forEach((p, idx) => { upd[`players/${p.id}/last/rank`] = lb[idx].rank; });
+  await update(ref(db, `rooms/${code}`), upd);
+}
+async function restart() {
+  if (!confirm("Nollställa poängen och börja om?")) return;
+  if (isTL()) { quiz.order = shuffle(quiz.cards.map((_, k) => k)); quiz.turnPos = -1; quiz.lastStealer = null; quiz.keepActive = false; save(); }
+  else if (quiz.pool) { quiz.questions = shuffle([...quiz.pool]).slice(0, quiz.pick || quiz.pool.length); save(); }
+  const upd = { answers: null, state: lobbyState() };
+  sortedPlayers().forEach(p => {
+    upd[`players/${p.id}/score`] = 0; upd[`players/${p.id}/streak`] = 0; upd[`players/${p.id}/last`] = null;
+    upd[`players/${p.id}/tl`] = null; upd[`players/${p.id}/stars`] = null; upd[`players/${p.id}/steals`] = null; upd[`players/${p.id}/tokens`] = null;
+  });
+  revealing = null;
+  await update(ref(db, `rooms/${code}`), upd);
+}
+
+async function keepAwake() {
+  try { wakeLock = await navigator.wakeLock?.request("screen"); } catch { /* stöds inte */ }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && code) keepAwake(); });
+
+// ---------- Inloggning ----------
+const LOGIN_ERR = {
+  "auth/invalid-credential": "Fel e-post eller lösenord.",
+  "auth/invalid-email": "Ogiltig e-postadress.",
+  "auth/too-many-requests": "För många försök. Vänta en stund och försök igen.",
+  "auth/network-request-failed": "Ingen anslutning. Kontrollera nätet."
+};
+function loginMsg(text, ok = false) { $("#loginErr").className = "small " + (ok ? "result-good" : "result-bad"); $("#loginErr").textContent = text; }
+function showLogin() {
+  $("#vLogin").classList.remove("hidden"); $("#vLoad").classList.add("hidden"); $("#vGame").classList.add("hidden");
+  $("#logoutBtn").classList.add("hidden");
+}
+async function isAdmin(u) {
+  try { return (await get(ref(db, `admins/${u.uid}`))).val() === true; } catch { return false; }
+}
+async function enterAsAdmin(u) {
+  if (!(await isAdmin(u))) {
+    showLogin();
+    $("#logoutBtn").classList.remove("hidden");
+    loginMsg(`Kontot ${u.email} är inte administratör ännu. Användar-id: ${u.uid}`);
+    return;
+  }
+  uid = u.uid;
+  $("#vLogin").classList.add("hidden"); $("#vLoad").classList.remove("hidden");
+  $("#logoutBtn").classList.remove("hidden"); $("#logoutBtn").title = u.email;
+  const saved = JSON.parse(localStorage.getItem(LS) || "null");
+  if (saved?.code) {
+    const meta = (await get(ref(db, `rooms/${saved.code}/meta`))).val();
+    if (meta && meta.hostUid === uid) { code = saved.code; quiz = saved.quiz; $("#resumeBox").classList.remove("hidden"); $("#resumeBtn").textContent = `Återuppta spel ${code}`; }
+    else localStorage.removeItem(LS);
+  }
+}
+$("#loginBtn").onclick = async () => {
+  const email = $("#loginEmail").value.trim(), pw = $("#loginPw").value;
+  if (!email || !pw) return loginMsg("Fyll i e-post och lösenord.");
+  $("#loginBtn").disabled = true; loginMsg("");
+  try { await enterAsAdmin((await signInWithEmailAndPassword(auth, email, pw)).user); }
+  catch (e) { loginMsg(LOGIN_ERR[e.code] || e.message); }
+  finally { $("#loginBtn").disabled = false; $("#loginPw").value = ""; }
+};
+$("#loginPw").addEventListener("keydown", e => { if (e.key === "Enter") $("#loginBtn").click(); });
+$("#resetBtn").onclick = async () => {
+  const email = $("#loginEmail").value.trim();
+  if (!email) return loginMsg("Skriv din e-post först, så skickar vi en länk.");
+  try { await sendPasswordResetEmail(auth, email); loginMsg("Om kontot finns har en återställningslänk skickats.", true); }
+  catch (e) { loginMsg(LOGIN_ERR[e.code] || e.message); }
+};
+$("#logoutBtn").onclick = async () => {
+  if (code && !confirm("Logga ut? Spelet fortsätter, men du kan bara styra det igen genom att logga in på samma konto.")) return;
+  await signOut(auth); location.reload();
+};
+
+// ---------- Start ----------
+(async () => {
+  await auth.authStateReady();
+  const u = auth.currentUser;
+  if (u && !u.isAnonymous) await enterAsAdmin(u); else showLogin();
+})().catch(e => { showLogin(); loginMsg("Kunde inte ansluta: " + e.message); });
