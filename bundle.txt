@@ -1,0 +1,273 @@
+=====BYT: js/host.js b66df5df6ab4=====
+@@@GAMMALT
+      $("#phaseInfo").textContent = `${unit} ${i + 1}/${total()} · ${Math.max(0, Math.ceil(left / 1000))} s`;
+@@@NYTT
+      $("#phaseInfo").textContent = `${unit} ${i + 1} av ${total()}`;
+      $("#timeLeft").textContent = Math.max(0, Math.ceil(left / 1000));
+@@@SLUT
+@@@GAMMALT
+    c.append(btn(state.step === "cat" ? "Slumpa kategori 🎲" : "Avsluta frågan nu", reveal, "ghost"));
+@@@NYTT
+    c.append(state.step === "cat" ? btn("Slumpa kategori 🎲", reveal, "ghost") : btn("Visa svaret ▶", reveal));
+@@@SLUT
+@@@GAMMALT
+  if (ph === "spin") c.append(btn("Fortsätt ▶", () => chooseCat(i, state.cat), "ghost"));
+@@@NYTT
+  if (ph === "spin") c.append(btn("Fortsätt ▶", () => chooseCat(i, state.cat)));
+@@@SLUT
+@@@GAMMALT
+  $("#phaseInfo").textContent = q ? `${unit} ${i + 1}/${total()}` : "";
+@@@NYTT
+  $("#phaseInfo").textContent = q ? `${unit} ${i + 1} av ${total()}` : ph === "lobby" ? "Spelrummet är öppet" : "";
+@@@SLUT
+@@@GAMMALT
+      $("#pvText").textContent = `${i + 1}. ${q.text}`;
+      $("#pvAnswer").textContent = `Rätt svar: ${SHAPES[q.correct]} ${q.options[q.correct]}`;
+@@@NYTT
+      $("#pvAnswer").textContent = `${SHAPES[q.correct]} ${q.options[q.correct]}`;
+      $("#pvText").textContent = q.text;
+@@@SLUT
+@@@GAMMALT
+      $("#pvText").textContent = `${i + 1}. ${q.title}${q.sub ? " – " + q.sub : ""}`;
+      $("#pvAnswer").textContent = `${state.catLabel ? state.catLabel + " · " : ""}Årtal: ${q.year}${q.options ? ` · Bonus: ${q.options[q.correct]}` : ""}`;
+@@@NYTT
+      $("#pvAnswer").textContent = `${q.year} · ${q.title}${q.sub ? " – " + q.sub : ""}`;
+      $("#pvText").textContent = `${state.catLabel ? state.catLabel : ""}${q.options ? `${state.catLabel ? " · " : ""}Bonus: ${q.options[q.correct]}` : ""}`;
+@@@SLUT
+@@@GAMMALT
+  $("#lobbyBox").classList.toggle("hidden", ph !== "lobby");
+  $("#qPreview").classList.toggle("hidden", !q || ph === "lobby" || ph === "final");
+@@@NYTT
+  $("#lobbyBox").classList.toggle("hidden", ph !== "lobby");
+  showTv();
+  const stepIx = { lobby: 0, spin: 1, media: 1, question: 1, reveal: 2, leaderboard: 3, final: 3 }[ph] ?? 1;
+  $("#steps").innerHTML = ["Lobby", isTL() ? "Kort" : "Fråga", "Svar", ph === "final" ? "Slut" : "Topplista"]
+    .map((l, k) => `<div class="${k === stepIx ? "cur" : k < stepIx ? "done" : ""}"${k === stepIx ? ' aria-current="step"' : ""}>${l}</div>`).join("");
+  $("#turnInfo").textContent = isTurn() && state.activeName && ph !== "lobby" && ph !== "final" ? `${state.activeName}s tur` : "";
+  $("#qPreview").classList.toggle("hidden", !q || ph === "lobby" || ph === "final");
+@@@SLUT
+@@@GAMMALT
+  if (key) $("#ansCount").textContent = state.phase === "question" ? `${Object.keys(answers).length} har svarat` : "";
+@@@NYTT
+  // Spelledare: ett tryck på ett namn
+  const lc = $("#leadChips");
+  lc.innerHTML = [{ id: "", name: "Ingen" }, ...byName].map(p => {
+    const on = (p.id || null) === (leader || null);
+    return `<button class="${on ? "on" : ""}" aria-pressed="${on}" data-lead="${p.id}">${p.id === leader ? "👑 " : ""}${esc(p.name)}</button>`;
+  }).join("");
+  lc.querySelectorAll("[data-lead]").forEach(b => b.onclick = () => set(ref(db, `rooms/${code}/leader`), b.dataset.lead || null));
+  $("#lobbyCount").textContent = `${list.length} spelare har anslutit.`;
+  $("#ansCount").textContent = key && asking ? `${nAns} har svarat` : "";
+  $("#ansBox").classList.toggle("hidden", !asking);
+  if (asking) {
+    const n = Math.max(list.length, 1);
+    $("#ansTxt").innerHTML = `<b>${nAns} av ${list.length}</b> har svarat`;
+    $("#ansBar").style.width = Math.min(100, nAns / n * 100) + "%";
+  }
+@@@SLUT
+@@@GAMMALT
+  const key = state?.qKey;
+  $("#pTable").innerHTML = list.map(p => `<tr>
+    <td>${p.id === leader ? "👑 " : ""}${esc(p.name)} ${state?.phase === "question" && answers[p.id] ? "✓" : ""}</td>
+    <td style="text-align:right;font-weight:700">${p.score}</td>
+    <td style="text-align:right;width:40px"><button class="ghost small" data-lead="${p.id}" title="Gör till spelledare" style="padding:4px 10px;${p.id === leader ? "border-color:#f5b301" : "opacity:.5"}">👑</button></td>
+    <td style="text-align:right;width:40px"><button class="ghost small" data-kick="${p.id}" style="padding:4px 10px">✕</button></td></tr>`).join("")
+    || `<tr><td class="muted">Inga spelare än.</td></tr>`;
+  $("#pTable").querySelectorAll("[data-lead]").forEach(b => b.onclick = () =>
+    set(ref(db, `rooms/${code}/leader`), b.dataset.lead === leader ? null : b.dataset.lead));
+@@@NYTT
+  const key = state?.qKey, asking = state?.phase === "question" && state.step !== "cat";
+  const nAns = Object.keys(answers).length;
+  const byName = [...list].sort((x, y) => x.name.localeCompare(y.name));
+  const col = id => PCOL[byName.findIndex(p => p.id === id) % PCOL.length];
+  $("#pTable").innerHTML = list.map(p => {
+    const notes = [p.id === leader ? `<span class="lead">Spelledare</span>` : "", asking ? (answers[p.id] ? `<span class="ok">Har svarat</span>` : `<span>Väntar</span>`) : ""].filter(Boolean).join(" · ");
+    return `<div class="prow"><div class="pav" style="background:${col(p.id)}">${esc(p.name.slice(0, 1).toUpperCase())}</div>
+      <div class="pnm"><b>${esc(p.name)}</b><span>${notes || "&nbsp;"}</span></div>
+      <div class="psc">${p.score}</div>
+      <button class="pkick" data-kick="${p.id}" aria-label="Ta bort ${esc(p.name)}">✕</button></div>`;
+  }).join("") || `<p class="muted">Inga spelare än.</p>`;
+@@@SLUT
+@@@GAMMALT
+let leader = null, lastCmd = null, autoNext = null;
+@@@NYTT
+let leader = null, lastCmd = null, autoNext = null, tvOpen = null;
+// TV-länken visas i lobbyn och annars bara när man trycker "Visa på TV"
+function showTv() {
+  const open = tvOpen ?? state?.phase === "lobby";
+  $("#tvPanel").classList.toggle("hidden", !open);
+  $("#tvToggle").setAttribute("aria-expanded", String(open));
+}
+const PCOL = ["#f5b301", "#22d3ee", "#e05fae", "#2fb36b", "#a78bfa", "#fb923c", "#60a5fa", "#f87171"];
+@@@SLUT
+@@@GAMMALT
+  $("#joinUrl").textContent = joinUrl(code);
+@@@NYTT
+  $("#joinUrl").textContent = joinUrl(code).replace(/^https?:\/\//, "").split("?")[0];
+  $("#gTitle").textContent = quiz?.title || "";
+  tvOpen = null;
+  $("#tvToggle").onclick = () => { tvOpen = $("#tvPanel").classList.contains("hidden"); showTv(); };
+@@@SLUT
+=====BYT: host.html e9b0a3528165=====
+@@@GAMMALT
+<script type="module" src="js/host.js?v=14"></script>
+@@@NYTT
+<script type="module" src="js/host.js?v=15"></script>
+@@@SLUT
+@@@GAMMALT
+
+    <div class="panel stack">
+      <div class="row" style="justify-content:space-between"><h3 style="margin:0">Spelare (<span id="pCount">0</span>)</h3><span class="muted small" id="ansCount"></span></div>
+      <table id="pTable"></table>
+    </div>
+
+    <button class="danger" id="endBtn">Avsluta och ta bort spelet</button>
+@@@NYTT
+@@@SLUT
+@@@GAMMALT
+      <p class="small muted">Från Home Assistant eller en dator med <code>catt</code>:<br><code id="cattCmd"></code></p>
+      <h3 style="margin-top:14px">Spelare ansluter via</h3>
+      <div class="row" style="align-items:flex-start;gap:16px">
+        <div id="qrSmall" style="width:120px;background:#fff;border-radius:12px;padding:6px"></div>
+        <div><p><code id="joinUrl"></code></p><p class="muted small">eller kod <b id="codeTxt"></b></p></div>
+@@@NYTT
+      <button class="ghost" id="openTv">Öppna TV-vyn</button>
+      <button class="ghost" id="copyTv">Kopiera länk</button>
+    </div>
+
+    <nav class="steps" id="steps" aria-label="Spelets steg"></nav>
+
+    <div class="ggrid">
+      <div class="panel now">
+        <div class="nowmeta"><span id="phaseInfo"></span><span id="turnInfo"></span></div>
+        <h2 id="phaseTitle"></h2>
+
+        <div id="lobbyBox" class="lobbyjoin">
+          <div id="qrSmall"></div>
+          <div class="stack">
+            <div>Spelarna skannar QR-koden på TV:n eller går till <b id="joinUrl"></b> och skriver koden <b class="bigcode" id="codeTxt"></b></div>
+            <div class="muted" id="lobbyCount"></div>
+          </div>
+        </div>
+
+        <div id="qPreview" class="secret hidden">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f5b301" stroke-width="2" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <div><div class="small muted">Bara för dig</div><div id="pvAnswer" class="pva"></div><div id="pvText" class="small muted"></div></div>
+        </div>
+
+        <div id="ansBox" class="ansbox hidden">
+          <div id="timeLeft" class="tleft"></div>
+          <div class="ansright"><div id="ansTxt"></div><div class="abar"><div id="ansBar"></div></div></div>
+        </div>
+
+        <div class="nowspace"></div>
+        <div id="controls" class="ctrls"></div>
+      </div>
+
+      <div class="side">
+        <div class="panel">
+          <h3>Spelledare</h3>
+          <p class="small muted" style="margin:0 0 10px">Spelledaren får knappen Nästa på sin mobil och kan driva spelet åt dig.</p>
+          <div class="leadchips" id="leadChips"></div>
+        </div>
+        <div class="panel">
+          <div class="row" style="justify-content:space-between;margin-bottom:6px"><h3 style="margin:0">Spelare (<span id="pCount">0</span>)</h3><span class="muted small" id="ansCount"></span></div>
+          <div id="pTable"></div>
+        </div>
+@@@SLUT
+@@@GAMMALT
+    <div class="panel stack" id="lobbyBox">
+      <h3>Visa på TV:n</h3>
+      <p class="small">Öppna den här adressen på TV:n eller casta den:</p>
+      <p><code id="tvUrl"></code></p>
+      <div class="row">
+        <button class="ghost" id="openTv">Öppna TV-vyn</button>
+        <button class="ghost" id="copyTv">Kopiera länk</button>
+@@@NYTT
+    <div class="panel tvpanel hidden" id="tvPanel">
+      <div class="tvinfo">
+        <div class="small muted">Öppna på TV:n eller iPaden, eller casta adressen</div>
+        <div class="tvurl" id="tvUrl"></div>
+        <div class="small muted">Med <code>catt</code>: <code id="cattCmd"></code></div>
+@@@SLUT
+@@@GAMMALT
+  <section id="vGame" class="hidden stack">
+    <div class="panel stack">
+      <div class="row" style="justify-content:space-between">
+        <h2 id="phaseTitle" style="margin:0"></h2>
+        <span class="muted" id="phaseInfo"></span>
+      </div>
+      <div id="qPreview" class="hidden">
+        <p style="font-weight:700;margin:0 0 6px" id="pvText"></p>
+        <p class="small muted" id="pvAnswer"></p>
+      </div>
+      <div id="controls" class="row"></div>
+@@@NYTT
+  <section id="vGame" class="hidden">
+    <div class="gbar">
+      <span class="muted" id="gTitle"></span>
+      <span class="gspace"></span>
+      <button class="ghost" id="tvToggle" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Visa på TV</button>
+      <button class="ghost endb" id="endBtn">Avsluta</button>
+@@@SLUT
+@@@GAMMALT
+@media (prefers-reduced-motion: reduce) { .gcard { transition: none; } .gcard:hover { transform: none; } }
+</style>
+@@@NYTT
+@media (prefers-reduced-motion: reduce) { .gcard { transition: none; } .gcard:hover { transform: none; } }
+/* Värdsidan under spelet */
+.host:has(#vGame:not(.hidden)) { max-width: 1240px; }
+#vGame { max-width: none; display: flex; flex-direction: column; gap: 14px; }
+.gbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gbar button, .tvpanel button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.gspace { flex: 1 1 0; }
+.endb { color: #fca5a5; }
+.tvpanel { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 18px; }
+.tvinfo { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.tvurl { font-family: ui-monospace, monospace; font-size: 17px; overflow-wrap: anywhere; }
+.steps { display: flex; gap: 6px; }
+.steps div { flex: 1 1 0; padding: 8px 6px; border-radius: 10px; font-size: 14px; font-weight: 600; text-align: center; color: var(--muted); border: 1px solid var(--line); }
+.steps .done { background: #1c2236; color: #c3cbe3; border-color: #1c2236; }
+.steps .cur { background: var(--accent); color: #fff; border-color: var(--accent); }
+.ggrid { display: flex; gap: 14px; flex-wrap: wrap; align-items: stretch; }
+.now { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 24px; }
+.side { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.side h3 { margin: 0 0 6px; }
+.nowmeta { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 15px; }
+#turnInfo { color: var(--accent2); font-weight: 600; }
+#phaseTitle { margin: 0; font-size: 34px; }
+.lobbyjoin { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; font-size: 17px; }
+#qrSmall { width: 140px; background: #fff; border-radius: 12px; padding: 8px; box-sizing: border-box; }
+.bigcode { font-size: 26px; letter-spacing: .12em; }
+.secret { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 14px; background: #0e1322; border: 1px dashed #3a4566; }
+.pva { font-size: 19px; font-weight: 700; }
+.ansbox { display: flex; gap: 18px; align-items: center; }
+.tleft { width: 78px; height: 78px; flex: none; border-radius: 50%; border: 6px solid var(--accent2); display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 800; box-sizing: border-box; }
+.ansright { flex: 1 1 0; display: flex; flex-direction: column; gap: 8px; font-size: 17px; }
+.abar { height: 10px; border-radius: 99px; background: #0e1322; overflow: hidden; }
+.abar div { height: 100%; width: 0; background: var(--accent2); transition: width .3s; }
+.nowspace { flex: 1 1 0; }
+.ctrls { display: flex; gap: 10px; flex-wrap: wrap; }
+.ctrls > p { flex: 1 1 100%; margin: 0; }
+.ctrls button { flex: 1 1 180px; min-height: 48px; }
+.ctrls button:not(.ghost) { flex: 1 1 100%; min-height: 72px; font-size: 22px; border-radius: 18px; }
+.leadchips { display: flex; gap: 8px; flex-wrap: wrap; }
+.leadchips button { min-height: 44px; padding: 8px 14px; border-radius: 999px; font-size: 15px; background: #0e1322; border: 1px solid var(--line); box-shadow: none; color: #c3cbe3; }
+.leadchips button.on { background: #f5b301; border-color: #f5b301; color: #1a1300; }
+.prow { display: flex; align-items: center; gap: 12px; min-height: 52px; border-bottom: 1px solid #222a40; }
+.pav { width: 36px; height: 36px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #0b0f1a; }
+.pnm { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.pnm b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pnm span { font-size: 13px; color: var(--muted); }
+.pnm .lead { color: #f5b301; } .pnm .ok { color: #4ade80; }
+.psc { font-size: 22px; font-weight: 800; }
+.pkick { width: 44px; height: 44px; padding: 0; background: none; box-shadow: none; border: 0; color: var(--muted); font-size: 18px; }
+.pkick:hover { color: #f87171; }
+@media (max-width: 600px) { #gTitle { flex: 1 1 100%; } .gspace { display: none; } .gbar button { flex: 1 1 0; justify-content: center; } #phaseTitle { font-size: 26px; } .now { padding: 18px; } .steps div { font-size: 12px; padding: 7px 2px; } }
+</style>
+@@@SLUT
+@@@GAMMALT
+#vLogin, #vGame { max-width: 760px; width: 100%; margin-left: auto; margin-right: auto; }
+@@@NYTT
+#vLogin { max-width: 760px; width: 100%; margin-left: auto; margin-right: auto; }
+@@@SLUT
