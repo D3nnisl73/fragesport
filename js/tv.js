@@ -148,7 +148,7 @@ function ensureMedia(m, key) {
       yt.key = key; yt.m = m; yt.ids = [].concat(m.id || [], m.alt || []); yt.idx = 0;
       media.yt = p;
       ytLoad(); placeYt();
-      setTimeout(() => checkYtPlaying(key), 2500);
+      setTimeout(() => checkYtPlaying(key), 1500);
     });
   } else if (m.type === "audio" || m.type === "video") {
     const tag = m.type === "audio" ? "audio" : "video";
@@ -159,10 +159,22 @@ function ensureMedia(m, key) {
   media.el = box;
   return box;
 }
-function checkYtPlaying(key) {
+// Kontrollerar att låten verkligen hörs. Klippet får några sekunder på sig att buffra, och spelaren
+// försöker själv slå på ljudet och starta om. Först om inget av det hjälper visas "Klicka för att aktivera ljud".
+function checkYtPlaying(key, n = 0) {
   if (media.key !== key || !media.yt?.getPlayerState) return;
-  // YouTube startar ofta tyst (mutad) när webbläsaren inte tillåter ljud – då behövs ett klick
-  let muted = false; try { muted = media.yt.isMuted(); } catch { /* ignorera */ }
+  const p = media.yt;
+  let st = -1, muted = false;
+  try { st = p.getPlayerState(); muted = p.isMuted(); } catch { /* ignorera */ }
+  if (st === 0 || document.querySelector(".ytblocked")) return;      // slut eller spärrat klipp
+  if (st === 1 && !muted) return;                                     // spelar med ljud
+  try {
+    if (muted) { p.unMute(); p.setVolume(100); }
+    if (st !== 1 && st !== 3 && n % 2 === 1) p.playVideo();           // varken spelar eller buffrar
+  } catch { /* ignorera */ }
+  if (n < 10) return setTimeout(() => checkYtPlaying(key, n + 1), 800);
+  needSound(() => { try { p.unMute(); p.setVolume(100); p.playVideo(); } catch { /* ignorera */ } });
+}
   if (media.yt.getPlayerState() !== 1 || muted) needSound(() => { try { media.yt?.unMute(); media.yt?.setVolume(100); media.yt?.playVideo(); } catch { /* ignorera */ } });
 }
 function playAv() {
