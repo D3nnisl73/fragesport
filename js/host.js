@@ -179,7 +179,7 @@ function tlOpts() {
   $("#qRow").classList.toggle("hidden", tl);
   setSeg("tlVariant", $("#tlVariant").value || "all");
   setSeg("catMode", $("#catMode").value || "random");
-  if (hasOpts) setSeg("optMode", quiz.tokens ? "after" : "direct");
+  if (hasOpts) setSeg("optMode", "after");                  // alternativen kommer efter att man placerat kortet
   if (tl) { tlTime = quiz.time; $("#tVal").textContent = tlTime; }
   else {
     const n = quiz.questions.length;
