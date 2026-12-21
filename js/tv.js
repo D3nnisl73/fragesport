@@ -175,8 +175,6 @@ function checkYtPlaying(key, n = 0) {
   if (n < 10) return setTimeout(() => checkYtPlaying(key, n + 1), 800);
   needSound(() => { try { p.unMute(); p.setVolume(100); p.playVideo(); } catch { /* ignorera */ } });
 }
-  if (media.yt.getPlayerState() !== 1 || muted) needSound(() => { try { media.yt?.unMute(); media.yt?.setVolume(100); media.yt?.playVideo(); } catch { /* ignorera */ } });
-}
 function playAv() {
   const m = state?.question?.media; const av = media.av; if (!av) return;
   av.currentTime = m?.start || 0;
