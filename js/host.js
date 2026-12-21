@@ -243,7 +243,10 @@ function openGame() {
   const tv = new URL("tv.html?r=" + code, joinUrl(code).split("?")[0]).href;
   $("#tvUrl").textContent = tv;
   $("#cattCmd").textContent = `catt cast_site ${tv}`;
-  $("#joinUrl").textContent = joinUrl(code);
+  $("#joinUrl").textContent = joinUrl(code).replace(/^https?:\/\//, "").split("?")[0];
+  $("#gTitle").textContent = quiz?.title || "";
+  tvOpen = null;
+  $("#tvToggle").onclick = () => { tvOpen = $("#tvPanel").classList.contains("hidden"); showTv(); };
   $("#qrSmall").innerHTML = qrSvg(joinUrl(code), 4);
   $("#openTv").onclick = () => window.open(tv, "_blank");
   $("#copyTv").onclick = () => navigator.clipboard?.writeText(tv).then(() => { $("#copyTv").textContent = "Kopierad ✓"; });
@@ -263,7 +266,14 @@ function openGame() {
   }));
 }
 
-let leader = null, lastCmd = null, autoNext = null;
+let leader = null, lastCmd = null, autoNext = null, tvOpen = null;
+// TV-länken visas i lobbyn och annars bara när man trycker "Visa på TV"
+function showTv() {
+  const open = tvOpen ?? state?.phase === "lobby";
+  $("#tvPanel").classList.toggle("hidden", !open);
+  $("#tvToggle").setAttribute("aria-expanded", String(open));
+}
+const PCOL = ["#f5b301", "#22d3ee", "#e05fae", "#2fb36b", "#a78bfa", "#fb923c", "#60a5fa", "#f87171"];
 async function leaderCmd(c) {
   if (!state || !quiz || busy) return;
   if (c.ph !== state.phase || (c.q || "") !== (state.qKey || "")) return; // gammalt eller dubbelt tryck
@@ -297,20 +307,36 @@ function sortedPlayers() {
 function renderPlayers() {
   const list = sortedPlayers();
   $("#pCount").textContent = list.length;
-  const key = state?.qKey;
-  $("#pTable").innerHTML = list.map(p => `<tr>
-    <td>${p.id === leader ? "👑 " : ""}${esc(p.name)} ${state?.phase === "question" && answers[p.id] ? "✓" : ""}</td>
-    <td style="text-align:right;font-weight:700">${p.score}</td>
-    <td style="text-align:right;width:40px"><button class="ghost small" data-lead="${p.id}" title="Gör till spelledare" style="padding:4px 10px;${p.id === leader ? "border-color:#f5b301" : "opacity:.5"}">👑</button></td>
-    <td style="text-align:right;width:40px"><button class="ghost small" data-kick="${p.id}" style="padding:4px 10px">✕</button></td></tr>`).join("")
-    || `<tr><td class="muted">Inga spelare än.</td></tr>`;
-  $("#pTable").querySelectorAll("[data-lead]").forEach(b => b.onclick = () =>
-    set(ref(db, `rooms/${code}/leader`), b.dataset.lead === leader ? null : b.dataset.lead));
+  const key = state?.qKey, asking = state?.phase === "question" && state.step !== "cat";
+  const nAns = Object.keys(answers).length;
+  const byName = [...list].sort((x, y) => x.name.localeCompare(y.name));
+  const col = id => PCOL[byName.findIndex(p => p.id === id) % PCOL.length];
+  $("#pTable").innerHTML = list.map(p => {
+    const notes = [p.id === leader ? `<span class="lead">Spelledare</span>` : "", asking ? (answers[p.id] ? `<span class="ok">Har svarat</span>` : `<span>Väntar</span>`) : ""].filter(Boolean).join(" · ");
+    return `<div class="prow"><div class="pav" style="background:${col(p.id)}">${esc(p.name.slice(0, 1).toUpperCase())}</div>
+      <div class="pnm"><b>${esc(p.name)}</b><span>${notes || "&nbsp;"}</span></div>
+      <div class="psc">${p.score}</div>
+      <button class="pkick" data-kick="${p.id}" aria-label="Ta bort ${esc(p.name)}">✕</button></div>`;
+  }).join("") || `<p class="muted">Inga spelare än.</p>`;
   $("#pTable").querySelectorAll("[data-kick]").forEach(b => b.onclick = () => {
     const p = players[b.dataset.kick];
     if (confirm(`Ta bort ${p?.name}?`)) remove(ref(db, `rooms/${code}/players/${b.dataset.kick}`));
   });
-  if (key) $("#ansCount").textContent = state.phase === "question" ? `${Object.keys(answers).length} har svarat` : "";
+  // Spelledare: ett tryck på ett namn
+  const lc = $("#leadChips");
+  lc.innerHTML = [{ id: "", name: "Ingen" }, ...byName].map(p => {
+    const on = (p.id || null) === (leader || null);
+    return `<button class="${on ? "on" : ""}" aria-pressed="${on}" data-lead="${p.id}">${p.id === leader ? "👑 " : ""}${esc(p.name)}</button>`;
+  }).join("");
+  lc.querySelectorAll("[data-lead]").forEach(b => b.onclick = () => set(ref(db, `rooms/${code}/leader`), b.dataset.lead || null));
+  $("#lobbyCount").textContent = `${list.length} spelare har anslutit.`;
+  $("#ansCount").textContent = key && asking ? `${nAns} har svarat` : "";
+  $("#ansBox").classList.toggle("hidden", !asking);
+  if (asking) {
+    const n = Math.max(list.length, 1);
+    $("#ansTxt").innerHTML = `<b>${nAns} av ${list.length}</b> har svarat`;
+    $("#ansBar").style.width = Math.min(100, nAns / n * 100) + "%";
+  }
 }
 
 // ---------- Spelflöde ----------
@@ -327,14 +353,19 @@ function renderControls() {
   const ph = state.phase, i = state.qIndex ?? -1, q = quiz && i >= 0 && ph !== "spin" && state.step !== "cat" ? itemAt(i) : null;
   const last = !quiz || i >= total() - 1 || (isTL() && !!state.winner);
   $("#lobbyBox").classList.toggle("hidden", ph !== "lobby");
+  showTv();
+  const stepIx = { lobby: 0, spin: 1, media: 1, question: 1, reveal: 2, leaderboard: 3, final: 3 }[ph] ?? 1;
+  $("#steps").innerHTML = ["Lobby", isTL() ? "Kort" : "Fråga", "Svar", ph === "final" ? "Slut" : "Topplista"]
+    .map((l, k) => `<div class="${k === stepIx ? "cur" : k < stepIx ? "done" : ""}"${k === stepIx ? ' aria-current="step"' : ""}>${l}</div>`).join("");
+  $("#turnInfo").textContent = isTurn() && state.activeName && ph !== "lobby" && ph !== "final" ? `${state.activeName}s tur` : "";
   $("#qPreview").classList.toggle("hidden", !q || ph === "lobby" || ph === "final");
   if (q) {
     if (isTL()) {
-      $("#pvText").textContent = `${i + 1}. ${q.title}${q.sub ? " – " + q.sub : ""}`;
-      $("#pvAnswer").textContent = `${state.catLabel ? state.catLabel + " · " : ""}Årtal: ${q.year}${q.options ? ` · Bonus: ${q.options[q.correct]}` : ""}`;
+      $("#pvAnswer").textContent = `${q.year} · ${q.title}${q.sub ? " – " + q.sub : ""}`;
+      $("#pvText").textContent = `${state.catLabel ? state.catLabel : ""}${q.options ? `${state.catLabel ? " · " : ""}Bonus: ${q.options[q.correct]}` : ""}`;
     } else {
-      $("#pvText").textContent = `${i + 1}. ${q.text}`;
-      $("#pvAnswer").textContent = `Rätt svar: ${SHAPES[q.correct]} ${q.options[q.correct]}`;
+      $("#pvAnswer").textContent = `${SHAPES[q.correct]} ${q.options[q.correct]}`;
+      $("#pvText").textContent = q.text;
     }
   }
   const titles = { spin: "🎡 Hjulet snurrar", lobby: "Väntar på spelare", media: "Klippet visas", question: "Svarstid pågår", reveal: "Rätt svar visas", leaderboard: "Topplista", final: "Spelet är slut" };
@@ -343,25 +374,26 @@ function renderControls() {
   if (!isTL() && ph === "question" && state.step === "cat") titles.question = `🎯 ${state.chooserName} väljer kategori åt alla`;
   $("#phaseTitle").textContent = titles[ph] || ph;
   const unit = isTL() ? "Kort" : "Fråga";
-  $("#phaseInfo").textContent = q ? `${unit} ${i + 1}/${total()}` : "";
+  $("#phaseInfo").textContent = q ? `${unit} ${i + 1} av ${total()}` : ph === "lobby" ? "Spelrummet är öppet" : "";
   if (!quiz) { c.innerHTML = `<p class="result-bad">Frågorna finns inte på den här enheten. Avsluta spelet och skapa ett nytt.</p>`; return; }
 
   if (ph === "lobby") {
     if (state.yt) { const n = document.createElement("p"); n.className = "muted"; n.textContent = "🔊 Starta ljudet på TV:n först – tryck ▶ i rutan på TV-bilden tills det står ”Ljudet är på”."; c.append(n); }
     c.append(btn("Starta spelet ▶", () => goQuestion(0)));
   }
-  if (ph === "spin") c.append(btn("Fortsätt ▶", () => chooseCat(i, state.cat), "ghost"));
+  if (ph === "spin") c.append(btn("Fortsätt ▶", () => chooseCat(i, state.cat)));
   if (ph === "media") {
     c.append(btn("Visa svarsalternativ ▶", startAnswering), btn("Spela klippet igen ↺", replay, "ghost"));
   }
   if (ph === "question") {
     answers = {};
     ansUnsub = (onValue(ref(db, `rooms/${code}/answers/${state.qKey}`), s => { answers = s.val() || {}; renderPlayers(); checkAllAnswered(); }));
-    c.append(btn(state.step === "cat" ? "Slumpa kategori 🎲" : "Avsluta frågan nu", reveal, "ghost"));
+    c.append(state.step === "cat" ? btn("Slumpa kategori 🎲", reveal, "ghost") : btn("Visa svaret ▶", reveal));
     if (q && q.media && q.media.type !== "image") c.append(btn("Spela klippet igen ↺", replay, "ghost"));
     tick = setInterval(() => {
       const left = state.startAt + state.duration * 1000 - serverNow();
-      $("#phaseInfo").textContent = `${unit} ${i + 1}/${total()} · ${Math.max(0, Math.ceil(left / 1000))} s`;
+      $("#phaseInfo").textContent = `${unit} ${i + 1} av ${total()}`;
+      $("#timeLeft").textContent = Math.max(0, Math.ceil(left / 1000));
       if (left <= 0) reveal();
     }, 250);
   }
