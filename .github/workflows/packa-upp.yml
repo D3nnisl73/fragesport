@@ -1,6 +1,8 @@
 # Packar upp spelfilerna från bundle.txt och checkar in dem.
-# Varje fil i bundle.txt börjar med en rad "=====FIL: sökväg kontrollsumma=====".
-# Filer med fel kontrollsumma skrivs inte, och då checkas inget in.
+# "=====FIL: sökväg kontrollsumma=====" följs av hela filen.
+# "=====BYT: sökväg kontrollsumma=====" följs av ändringar i en befintlig fil:
+#   @@@GAMMALT / gammal text / @@@NYTT / ny text / @@@SLUT (den gamla texten måste finnas exakt en gång).
+# Kontrollsumman gäller alltid den färdiga filen. Stämmer något inte checkas inget in.
 name: Packa upp spelfiler
 
 on:
@@ -22,21 +24,30 @@ jobs:
           python3 - <<'PY'
           import hashlib, os, re, sys
           t = open('bundle.txt', encoding='utf-8').read()
-          parts = re.split(r'^=====FIL: (\S+) ([0-9a-f]{12})=====\n', t, flags=re.M)
-          bad = []
-          for i in range(1, len(parts), 3):
-              path, h, body = parts[i], parts[i + 1], parts[i + 2]
+          parts = re.split(r'^=====(FIL|BYT): (\S+) ([0-9a-f]{12})=====\n', t, flags=re.M)
+          bad, out = [], {}
+          for i in range(1, len(parts), 4):
+              kind, path, h, body = parts[i], parts[i + 1], parts[i + 2], parts[i + 3]
+              if kind == 'BYT':
+                  cur = out.get(path) or open(path, encoding='utf-8').read()
+                  for m in re.finditer(r'^@@@GAMMALT\n(.*?)^@@@NYTT\n(.*?)^@@@SLUT\n', body, flags=re.S | re.M):
+                      if cur.count(m.group(1)) != 1:
+                          bad.append(path + ' (hittar inte: ' + m.group(1)[:60] + ')')
+                      cur = cur.replace(m.group(1), m.group(2), 1)
+                  body = cur
               if hashlib.sha256(body.encode()).hexdigest()[:12] != h:
                   bad.append(path)
                   continue
+              out[path] = body
+          if bad:
+              print('FEL:', bad)
+              sys.exit(1)
+          for path, body in out.items():
               d = os.path.dirname(path)
               if d:
                   os.makedirs(d, exist_ok=True)
               open(path, 'w', encoding='utf-8').write(body)
               print('OK', path)
-          if bad:
-              print('FEL kontrollsumma:', bad)
-              sys.exit(1)
           PY
           git rm -q bundle.txt
           git config user.name "github-actions[bot]"
