@@ -1,0 +1,12 @@
+=====BYT: tv.html af9c2e324cd5=====
+@@@GAMMALT
+<script type="module" src="js/tv.js?v=15"></script>
+@@@NYTT
+<script type="module" src="js/tv.js?v=16"></script>
+@@@SLUT
+=====BYT: js/tv.js 86be38607c8b=====
+@@@GAMMALT
+}
+  if (media.yt.getPlayerState() !== 1 || muted) needSound(() => { try { media.yt?.unMute(); media.yt?.setVolume(100); media.yt?.playVideo(); } catch { /* ignorera */ } });
+@@@NYTT
+@@@SLUT
