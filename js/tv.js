@@ -6,10 +6,23 @@ let media = { key: null, el: null, yt: null, av: null, replayAtQ: 0 };
 
 // ---------- Ljudspärr (webbläsare kräver ett klick för ljud) ----------
 let gateResolve = null;
-function needSound(retry) {
+// viaYt: ljudet sitter i YouTube-spelaren. På iPad/iPhone räknas bara ett tryck direkt i spelaren,
+// så då visas spelaren i rutan (med låtens bild och titel dold) och man trycker på ▶ i den.
+function needSound(retry, viaYt = false) {
   soundOk = false;
-  $("#soundGate").classList.remove("hidden");
+  const g = $("#soundGate");
+  g.classList.toggle("ytgate", viaYt);
+  g.classList.remove("hidden");
   gateResolve = retry;
+  placeYt();
+}
+function closeGate() {
+  const g = $("#soundGate");
+  if (g.classList.contains("hidden")) return;
+  g.classList.add("hidden"); g.classList.remove("ytgate");
+  gateResolve = null;
+  setSound(true);
+  placeYt();
 }
 $("#soundBtn").onclick = () => unlockSound();
 
@@ -46,6 +59,11 @@ function probeSound() {
 function unlockSound(e) {
   if (e?.target?.id === "beepBtn") return;
   const wasOff = soundOk !== true;
+  if ($("#soundGate").classList.contains("ytgate")) {        // gäller YouTube: försök, men stäng först när låten hörs
+    try { new Audio(SILENT).play().catch(() => {}); } catch { /* ignorera */ }
+    const r = gateResolve; r && r();
+    return;
+  }
   try { new Audio(SILENT).play().catch(() => {}); } catch { /* ignorera */ }
   if (wasOff && e) beep();
   $("#soundGate").classList.add("hidden");
@@ -85,7 +103,11 @@ function ytPlayer() {
     yt.p = new YT.Player("ytframe", {
       width: "100%", height: "100%",
       playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1 },
-      events: { onReady: () => res(yt.p), onError: ytError }
+      events: {
+        onReady: () => res(yt.p), onError: ytError,
+        // Spelar låten med ljud efter ett tryck i spelaren: stäng ljudrutan
+        onStateChange: e => { if (e.data === 1) { try { if (!yt.p.isMuted()) closeGate(); else { yt.p.unMute(); yt.p.setVolume(100); setTimeout(() => { try { if (!yt.p.isMuted()) closeGate(); } catch { /* ignorera */ } }, 300); } } catch { /* ignorera */ } } }
+      }
     });
   }));
   return yt.ready;
@@ -109,6 +131,17 @@ function ytError(e) {
 }
 function placeYt() {
   const host = document.getElementById("ythost"); if (!host) return;
+  const g = document.getElementById("soundGate"), gs = document.getElementById("gateSlot");
+  let mask = document.getElementById("gateMask");
+  if (g && gs && !g.classList.contains("hidden") && g.classList.contains("ytgate")) {
+    const r = gs.getBoundingClientRect(), box = { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" };
+    host.className = "gate";
+    Object.assign(host.style, box);
+    if (!mask) { mask = document.createElement("div"); mask.id = "gateMask"; document.body.append(mask); }
+    Object.assign(mask.style, box, { display: "block" });
+    return;
+  }
+  if (mask) mask.style.display = "none";
   const slot = media.ytShow && yt.key && media.key === yt.key ? media.el?.querySelector(".ytslot") : null;
   const r = slot && slot.isConnected && !ms.classList.contains("away") && !qv.classList.contains("hidden") ? slot.getBoundingClientRect() : null;
   if (r && r.width > 10 && r.height > 10) {
@@ -173,7 +206,7 @@ function checkYtPlaying(key, n = 0) {
     if (st !== 1 && st !== 3 && n % 2 === 1) p.playVideo();           // varken spelar eller buffrar
   } catch { /* ignorera */ }
   if (n < 10) return setTimeout(() => checkYtPlaying(key, n + 1), 800);
-  needSound(() => { try { p.unMute(); p.setVolume(100); p.playVideo(); } catch { /* ignorera */ } });
+  needSound(() => { try { p.unMute(); p.setVolume(100); p.playVideo(); } catch { /* ignorera */ } }, true);
 }
 function playAv() {
   const m = state?.question?.media; const av = media.av; if (!av) return;
@@ -225,6 +258,10 @@ const CATC = ["#e5484d", "#f5b301", "#e05fae", "#3e7bfa", "#2fb36b", "#7c5cff"];
 document.head.insertAdjacentHTML("beforeend", `<style>
 #ms.away { position: fixed !important; right: 0; bottom: 0; width: 220px; height: 220px; opacity: .01; pointer-events: none; overflow: hidden; }
 #ythost { position: fixed; z-index: 3; pointer-events: none; overflow: hidden; background: #000; border-radius: 1.6vh; }
+#ythost.gate { z-index: 11; pointer-events: auto; border-radius: 1.6vh; box-shadow: 0 0 0 .4vh #fff; }
+#soundGate:not(.ytgate) #ytgateBox, #soundGate.ytgate #soundBtn, #soundGate.ytgate .gatehint { display: none; }
+#gateSlot { width: 48vh; height: 27vh; margin: 2vh auto; position: relative; }
+#gateMask { position: fixed; z-index: 12; pointer-events: none; border-radius: 1.6vh; background: radial-gradient(circle at 50% 50%, transparent 0 6vh, #0b0f1a 6.3vh); }
 #ythost.parked { left: auto; top: auto; right: 0; bottom: 0; width: 220px; height: 220px; opacity: .01; }
 #ythost iframe { width: 100%; height: 100%; border: 0; }
 .ytslot { width: 100%; height: 100%; background: #000; }
