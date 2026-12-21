@@ -261,7 +261,7 @@ function renderTLQuestion(opt = {}) {
       `<button data-g="${i}" class="${pick.guess === i ? "sel" : ""}" style="background:${COLORS[i]}">${esc(o)}</button>`).join("")}</div>`;
   }
   h += `<button id="tlSend" class="primary"${pick.slot === null ? " disabled" : ""}>Lås placering ✔</button>`;
-  // Hitster-polletter: hoppa över låten (1) eller köp kortet direkt (3)
+  // Polletter: hoppa över låten (1) eller köp kortet direkt (3)
   const mine = !opt.noBonus && state.tokens, tk = me.tokens || 0;
   if (mine) {
     h += `<div class="tlhint" style="margin-top:14px">🪙 Du har ${tk} polletter</div><div class="row" style="gap:8px">`;

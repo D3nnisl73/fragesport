@@ -35,7 +35,7 @@ function normMedia(m, label, defWhen) {
 }
 const clamp = (v, a, b, d) => Math.min(Math.max(+v || d, a), b);
 
-// Tidslinje (Hitster / Sounder / När då då): kort med årtal som placeras i ordning
+// Tidslinje (Låtar / Ljud / Händelser): kort med årtal som placeras i ordning
 function normalizeTimeline(data) {
   const list = data.cards;
   if (!Array.isArray(list) || list.length < 3) throw new Error("En tidslinje behöver minst 3 kort (lista \"cards\").");
@@ -56,7 +56,7 @@ function normalizeTimeline(data) {
     return { year, title: String(c.title), sub: c.sub ? String(c.sub) : "", clue, kind, media, image: c.image || null, options, correct,
       cat: c.cat ? String(c.cat) : null, approx: !!c.approx };
   });
-  // Kategorier (som När då då): bara om kortleken har dem och korten är märkta
+  // Kategorier: bara om kortleken har dem och korten är märkta
   let categories = null;
   if (data.categories && typeof data.categories === "object") {
     const keys = Object.keys(data.categories).filter(k => cards.some(c => c.cat === k));
@@ -441,7 +441,7 @@ function dealStart(upd) {
       const y = lo + Math.floor(Math.random() * (hi - lo + 1));
       upd[`players/${p.id}/tl`] = [{ y, t: "Startkort" }];
       upd[`players/${p.id}/score`] = 1;
-      if (quiz.tokens) upd[`players/${p.id}/tokens`] = 2;     // Hitster: alla börjar med 2 polletter
+      if (quiz.tokens) upd[`players/${p.id}/tokens`] = 2;     // alla börjar med 2 polletter
     }
   });
 }
@@ -627,13 +627,13 @@ async function afterPlace() {
   const a = ans[state.active];
   const slot = a && Number.isInteger(a.choice) && a.choice >= 0 ? a.choice : null;
   const guess = a && Number.isInteger(a.guess) ? a.guess : null;
-  if (a && a.choice === -2 && quiz.tokens && tok(state.active) >= 1) {      // Hitster: hoppa över låten för en pollett
+  if (a && a.choice === -2 && quiz.tokens && tok(state.active) >= 1) {      // hoppa över låten för en pollett
     const i = state.qIndex;
     await update(ref(db, `rooms/${code}/players/${state.active}`), { tokens: tok(state.active) - 1 });
     quiz.keepActive = true; save();
     return i >= total() - 1 ? finish() : goQuestion(i + 1);
   }
-  if (a && a.choice === -3 && quiz.tokens && tok(state.active) >= 3) {      // Hitster: byt 3 polletter mot kortet
+  if (a && a.choice === -3 && quiz.tokens && tok(state.active) >= 3) {      // byt 3 polletter mot kortet
     await update(ref(db, `rooms/${code}/state`), { bought: true, activeSlot: null, activeGuess: null });
     state.bought = true;
     return revealTurn();
@@ -698,7 +698,7 @@ async function revealTurn() {
     upd[`players/${r.id}/last`] = { q: `q${i}`, correct: r.id === gotId, guessOk: guessOk && r.id === state.active, rank: r._rank, cards: r.cards };
   });
   const winner = results.find(r => r.cards >= quiz.target);
-  // Sounder: rätt gissat ljud ger en extra tur
+  // Ljud: rätt gissat ljud ger en extra tur
   const extra = !!(quiz.extraTurn && guessOk && !winner);
   if (extra) { quiz.keepActive = true; save(); }
   upd["state/phase"] = "reveal";

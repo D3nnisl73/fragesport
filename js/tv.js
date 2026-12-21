@@ -386,7 +386,7 @@ function ytStepBox() {
     <div class="muted" style="font-size:2.3vh">Tryck på ▶ i rutan. När filmen hörs är allt klart.</div><div id="lobbySlot"></div></div>`;
 }
 
-// Kategorihjulet (som När då då-tärningen): snurrar och landar på state.cat
+// Kategorihjulet: snurrar och landar på state.cat
 let spunFor = null;
 function renderSpin() {
   useQ(false);

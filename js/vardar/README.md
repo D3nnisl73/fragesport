@@ -4,7 +4,7 @@ Den här filen beskriver allt som behövs för att skapa eller göra om programl
 
 ## Kort om spelet
 
-- Ett Kahoot-liknande frågesportspel för sällskap. Statiska filer på GitHub Pages (repo `D3nnisl73/fragesport`, adress `https://quiz.lodh.se`) och Firebase Realtime Database för spelläget.
+- Ett frågesportspel för sällskap. Statiska filer på GitHub Pages (repo `D3nnisl73/fragesport`, adress `https://quiz.lodh.se`) och Firebase Realtime Database för spelläget.
 - Tre sidor:
   - `index.html` – spelarnas mobiler
   - `host.html` – värdsidan (skapar spelet, inloggning krävs)

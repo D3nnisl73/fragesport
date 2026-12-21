@@ -1,6 +1,6 @@
 # Frågesport – quiz.lodh.se
 
-Ett eget Kahoot-liknande frågesportspel. Spelarna ansluter med mobilen, frågorna visas på TV:n (Chromecast), och poängen räknas på rätt svar plus hur snabbt man svarar.
+Ett eget frågesportspel för sällskap. Spelarna ansluter med mobilen, frågorna visas på TV:n (Chromecast), och poängen räknas på rätt svar plus hur snabbt man svarar.
 
 | Sida | Adress | Används av |
 |---|---|---|

@@ -1,4 +1,4 @@
-{"title":"Händelser (som När då då)","mode":"timeline","target":10,"time":30,"categories":{"historia":"🏛️ Historia","uppfinningar":"🔬 Uppfinningar & upptäckter","noje":"🎭 Konst & nöje","sport":"⚽ Sport"},"cards":[
+{"title":"Händelser","mode":"timeline","target":10,"time":30,"categories":{"historia":"🏛️ Historia","uppfinningar":"🔬 Uppfinningar & upptäckter","noje":"🎭 Konst & nöje","sport":"⚽ Sport"},"cards":[
 {"year":79,"title":"Vesuvius får utbrott och begraver Pompeji","sub":"Askan bevarade staden i nästan 1 700 år","kind":"event","cat":"historia"},
 {"year":80,"title":"Colosseum i Rom invigs","sub":"Invigningsspelen sägs ha pågått i 100 dagar","kind":"event","cat":"noje"},
 {"year":105,"title":"Papperet uppfinns i Kina","sub":"Tillskrivs hovtjänstemannen Cai Lun","kind":"event","cat":"uppfinningar"},
