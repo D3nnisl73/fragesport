@@ -1,4 +1,5 @@
 import { db, ref, onValue, signIn, serverNow, $, esc, roomFromUrl, joinUrl, qrSvg, COLORS, SHAPES } from "./common.js";
+const gen = n => /[sxz]$/i.test(n || "") ? (n || "") : (n || "") + "s";   // genitiv: Dennis tur, Annas tur
 
 const main = $("#main");
 let code = roomFromUrl(), state = null, players = {}, answered = 0, tick = null, ansUnsub = null;
@@ -392,7 +393,7 @@ function renderSpin() {
   useQ(false);
   const cats = state.cats || [], n = cats.length || 1, seg = 360 / n;
   const grad = cats.map((c, i) => `${CATC[i % CATC.length]} ${i * seg}deg ${(i + 1) * seg}deg`).join(",");
-  const who = isTurn() ? `<div style="text-align:center;font-size:4vh;font-weight:800">🎯 ${esc(state.activeName)}s tur</div>` : "";
+  const who = isTurn() ? `<div style="text-align:center;font-size:4vh;font-weight:800">🎯 ${gen(esc(state.activeName))} tur</div>` : "";
   ov.innerHTML = `${who}<div class="wheelbox"><div class="wheelptr">▼</div><div class="wheel" id="wheel" style="background:conic-gradient(${grad})">${cats.map((c, i) => {
     // Etiketten står mitt i sin tårtbit och vrids med den, så att den är rättvänd när den hamnar under pilen
     const deg = (i + .5) * seg, a = deg * Math.PI / 180, r = 19.5;
@@ -484,7 +485,7 @@ function bonusHtml(q) {
 }
 function turnHtml() {
   const who = state.step === "steal"
-    ? `🙋 <b>${esc(state.stealerName)}</b> gissar på ${esc(state.activeName)}s tidslinje`
+    ? `🙋 <b>${esc(state.stealerName)}</b> gissar på ${gen(esc(state.activeName))} tidslinje`
     : `🎯 <b>${esc(state.activeName)}</b>s tur <span class="muted" style="font-size:2.6vh">· 🙋 <span id="bidN">0</span> vill gissa</span>`;
   return `<div style="text-align:center;font-size:4vh;margin-bottom:1.5vh">${who}</div>`;
 }

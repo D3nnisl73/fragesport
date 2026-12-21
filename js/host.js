@@ -3,6 +3,7 @@ import {
   serverNow, $, esc, joinUrl, qrSvg, calcPoints, SHAPES,
   auth, signInWithEmailAndPassword, signOut, sendPasswordResetEmail
 } from "./common.js?v=3";
+const gen = n => /[sxz]$/i.test(n || "") ? (n || "") : (n || "") + "s";   // genitiv: Dennis tur, Annas tur
 
 let uid, code, quiz = null, state = null, players = {}, answers = {};
 let unsubs = [], ansUnsub = null, tick = null, autoTimer = null, busy = false, wakeLock = null;
@@ -357,7 +358,7 @@ function renderControls() {
   const stepIx = { lobby: 0, spin: 1, media: 1, question: 1, reveal: 2, leaderboard: 3, final: 3 }[ph] ?? 1;
   $("#steps").innerHTML = ["Lobby", isTL() ? "Kort" : "Fråga", "Svar", ph === "final" ? "Slut" : "Topplista"]
     .map((l, k) => `<div class="${k === stepIx ? "cur" : k < stepIx ? "done" : ""}"${k === stepIx ? ' aria-current="step"' : ""}>${l}</div>`).join("");
-  $("#turnInfo").textContent = isTurn() && state.activeName && ph !== "lobby" && ph !== "final" ? `${state.activeName}s tur` : "";
+  $("#turnInfo").textContent = isTurn() && state.activeName && ph !== "lobby" && ph !== "final" ? `${gen(state.activeName)} tur` : "";
   $("#qPreview").classList.toggle("hidden", !q || ph === "lobby" || ph === "final");
   if (q) {
     if (isTL()) {
@@ -369,7 +370,7 @@ function renderControls() {
     }
   }
   const titles = { spin: "🎡 Hjulet snurrar", lobby: "Väntar på spelare", media: "Klippet visas", question: "Svarstid pågår", reveal: "Rätt svar visas", leaderboard: "Topplista", final: "Spelet är slut" };
-  if (isTurn() && ph === "question") titles.question = state.step === "cat" ? `🎯 ${state.chooserName || state.activeName} väljer kategori åt ${state.activeName}` : state.step === "steal" ? `🙋 ${state.stealerName} gissar` : state.step === "bonus" ? "🎵 Bonusfråga" : `🎯 ${state.activeName}s tur`;
+  if (isTurn() && ph === "question") titles.question = state.step === "cat" ? `🎯 ${state.chooserName || state.activeName} väljer kategori åt ${state.activeName}` : state.step === "steal" ? `🙋 ${state.stealerName} gissar` : state.step === "bonus" ? "🎵 Bonusfråga" : `🎯 ${gen(state.activeName)} tur`;
   if (!isTurn() && ph === "question" && state.step === "bonus") titles.question = "🎵 Bonusfråga";
   if (!isTL() && ph === "question" && state.step === "cat") titles.question = `🎯 ${state.chooserName} väljer kategori åt alla`;
   $("#phaseTitle").textContent = titles[ph] || ph;
