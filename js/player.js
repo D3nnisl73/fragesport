@@ -7,6 +7,7 @@ let uid, code, me = null, state = null, myAnswerKey = null, tick = null, unsubs 
 let pick = { tag: null, slot: null, guess: null };
 const isTL = () => state?.mode === "timeline";
 const isTurn = () => isTL() && state.variant === "turn";
+const CATC = ["#e5484d", "#f5b301", "#e05fae", "#3e7bfa", "#2fb36b", "#7c5cff"]; // samma kategorifärger som på TV:n
 const scoreTxt = () => isTL() ? `${me.score || 0} kort${me.stars ? " · " + me.stars + "⭐" : ""}${state.tokens ? " · " + (me.tokens || 0) + "🪙" : ""}` : `${me.score || 0} p`;
 const yr = c => c.a ? `${Math.floor(c.y / 10) * 10}-talet` : String(c.y);       // ungefärliga årtal visas som decennium
 const ryr = r => r.approx ? `${Math.floor(r.year / 10) * 10}-talet` : String(r.year);
@@ -120,6 +121,8 @@ function render() {
   if (isTL()) return renderTL(ph);
   if (ph === "lobby") return msg("🎉", `Välkommen ${me.name}!`, "Titta på TV:n. Spelet startar snart.");
   if (ph === "media") return msg("📺", "Titta och lyssna på TV:n", `Fråga ${state.qIndex + 1} av ${state.total}`);
+  if (ph === "spin") return msg("🎡", "Hjulet snurrar…", "Titta på TV:n – vilken kategori blir det?");
+  if (ph === "question" && state.step === "cat") return renderCat();
   if (ph === "question") return renderQuestion();
   if (ph === "reveal") {
     const l = me.last || {};
@@ -146,7 +149,7 @@ function renderQuestion() {
   if (answered) return msg("📨", "Svar skickat", "Vänta på att tiden går ut…");
   show("vQ");
   const q = state.question || {};
-  $("#qNum").textContent = `Fråga ${state.qIndex + 1} av ${state.total}`;
+  $("#qNum").textContent = `Fråga ${state.qIndex + 1} av ${state.total}${state.catLabel ? " · " + state.catLabel : ""}`;
   $("#qText").textContent = q.text || "";
   const box = $("#qAnswers");
   box.className = "answers" + ((q.options || []).length <= 2 ? " two" : "");
@@ -324,14 +327,15 @@ function renderCat() {
   const key = state.qKey, tag = `${code}:${key}:${state.startAt}`;
   const cats = state.cats || [];
   const chooser = state.chooser || state.active;
-  if (chooser !== uid) return msg("🤔", state.active === uid ? `${state.chooserName} väljer kategori åt dig…` : `${state.chooserName || state.activeName} väljer kategori åt ${state.activeName}…`, cats.map(c => c.l).join("  ·  "));
+  const forWho = state.activeName || "alla";
+  if (chooser !== uid) return msg("🤔", state.active && state.active === uid ? `${state.chooserName} väljer kategori åt dig…` : `${state.chooserName || state.activeName} väljer kategori åt ${forWho}…`, cats.map(c => c.l).join("  ·  "));
   if (myAnswerKey === tag || localStorage.getItem("quiz.ans") === tag) return msg("📨", "Kategori vald", "Titta på TV:n…");
   show("vQ");
-  $("#qNum").textContent = state.active === uid ? "🎯 Din tur!" : `🎯 ${state.activeName}s tur`;
-  $("#qText").textContent = state.active === uid ? "Välj kategori" : `Välj kategori åt ${state.activeName}`;
+  $("#qNum").textContent = !state.active ? `Fråga ${state.qIndex + 1} av ${state.total}` : state.active === uid ? "🎯 Din tur!" : `🎯 ${state.activeName}s tur`;
+  $("#qText").textContent = !state.active ? "Välj kategori åt alla" : state.active === uid ? "Välj kategori" : `Välj kategori åt ${state.activeName}`;
   const box = $("#qAnswers");
   box.className = "answers" + (cats.length <= 2 ? " two" : "");
-  box.innerHTML = cats.map((c, i) => `<button data-i="${i}" style="background:${COLORS[i % COLORS.length]};font-size:20px">${esc(c.l)}</button>`).join("");
+  box.innerHTML = cats.map((c, i) => `<button data-i="${i}" style="background:${CATC[i % CATC.length]};font-size:20px">${esc(c.l)}</button>`).join("");
   box.querySelectorAll("button").forEach(b => {
     const go = e => { e.preventDefault(); answer(+b.dataset.i, key, tag); };
     b.addEventListener("pointerup", go); b.addEventListener("click", go);

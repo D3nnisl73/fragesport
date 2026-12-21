@@ -332,7 +332,7 @@ function renderSpin() {
 function renderCatPick() {
   useQ(false);
   const cats = state.cats || [];
-  ov.innerHTML = `<div style="text-align:center;font-size:5vh;font-weight:900;margin-top:4vh">🎯 ${esc(state.chooserName || state.activeName)} väljer kategori åt ${esc(state.activeName)}</div>
+  ov.innerHTML = `<div style="text-align:center;font-size:5vh;font-weight:900;margin-top:4vh">🎯 ${esc(state.chooserName || state.activeName)} väljer kategori åt ${state.activeName ? esc(state.activeName) : "alla"}</div>
     <div class="catpick">${cats.map((c, i) => `<div style="background:${CATC[i % CATC.length]}">${esc(c.l)}</div>`).join("")}</div>`;
 }
 

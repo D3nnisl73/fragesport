@@ -11,7 +11,7 @@ const LS = "quiz.host";
 const save = () => localStorage.setItem(LS, JSON.stringify({ code, quiz }));
 const isTL = () => quiz?.mode === "timeline";
 const isTurn = () => isTL() && quiz.variant === "turn";
-const total = () => isTL() ? quiz.cards.length : quiz.questions.length;
+const total = () => isTL() ? quiz.cards.length : (quiz.total || quiz.questions.length);
 const itemAt = i => isTL() ? quiz.cards[quiz.order[i]] : quiz.questions[i];
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function lobbyState() {
@@ -71,6 +71,9 @@ function normalize(data) {
   if (data && !Array.isArray(data) && (data.mode === "timeline" || Array.isArray(data.cards))) return normalizeTimeline(data);
   const list = Array.isArray(data) ? data : data.questions;
   if (!Array.isArray(list) || !list.length) throw new Error("Hittar inga frågor (förväntar en lista \"questions\").");
+  // Kategori per fråga: fältet "cat", eller en bokstav per fråga i "qcats" (förstabokstaven i kategorins namn)
+  const byLetter = {};
+  if (data.categories) Object.keys(data.categories).forEach(k => { byLetter[k[0]] = k; });
   const questions = list.map((q, i) => {
     const text = q.text ?? q.q ?? q.question;
     const options = q.options ?? q.answers;
@@ -84,10 +87,16 @@ function normalize(data) {
       text: String(text), options: options.map(String), correct,
       time: Math.min(Math.max(+q.time || 20, 5), 240),
       points: +q.points || 1000,
-      image: q.image || null, media
+      image: q.image || null, media, cat: q.cat ? String(q.cat) : (byLetter[(data.qcats || "")[i]] || null)
     };
   });
-  return { title: data.title || "Frågesport", questions };
+  // Kategorier (hjul eller förra spelaren väljer): bara om frågorna är märkta
+  let categories = null;
+  if (data.categories && typeof data.categories === "object") {
+    const keys = Object.keys(data.categories).filter(k => questions.some(q => q.cat === k));
+    if (keys.length >= 2) { categories = {}; keys.forEach(k => { categories[k] = String(data.categories[k]); }); }
+  }
+  return { title: data.title || "Frågesport", questions, categories };
 }
 function ytId(s) {
   const m = String(s).match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/);
@@ -130,7 +139,7 @@ document.querySelectorAll(".gcard").forEach(b => b.onclick = async () => {
 const HELP = {
   tlVariant: { all: "Alla placerar på sin egen tidslinje samtidigt.", turn: "En spelare har turen – de andra kan trycka 🙋 Jag vill gissa." },
   optMode: { after: "Artist/låt visas först för den som placerat rätt – bonusfråga.", direct: "Alternativen visas samtidigt som man placerar kortet.", never: "Man gissar bara årtal." },
-  catMode: { random: "Ett hjul på TV:n slumpar kategori för varje kort.", player: "Förra spelaren väljer kategori åt den som har turen – man väljer aldrig sin egen (bara i En i taget).", off: "Alla kort blandas utan kategorier." }
+  catMode: { random: "Ett hjul på TV:n slumpar kategori för varje kort.", player: "Tidslinje: förra spelaren väljer åt den som har turen (bara i En i taget). Frågesport: spelarna turas om att välja kategori åt alla.", off: "Alla kort blandas utan kategorier." }
 };
 function setSeg(key, v) {
   $("#" + key).value = v;
@@ -149,9 +158,12 @@ function summary() {
     if (!$("#optRow").classList.contains("hidden")) p.push(LBL[$("#optMode").value]);
     if (!$("#catRow").classList.contains("hidden")) p.push(LBL[$("#catMode").value]);
     p.push(`${tlTime} s`, `först till ${quiz.target}`);
-  } else p.push(`${$("#qCount").value} frågor`);
+  } else {
+    p.push(`${$("#qCount").value} frågor`);
+    if (!$("#catRow").classList.contains("hidden")) p.push(LBL[$("#catMode").value]);
+  }
   $("#sumTxt").textContent = p.join(" · ");
-  $("#pickHint").textContent = $("#catMode").value === "player" && !$("#catRow").classList.contains("hidden") && $("#tlVariant").value !== "turn"
+  $("#pickHint").textContent = isTL() && $("#catMode").value === "player" && !$("#catRow").classList.contains("hidden") && $("#tlVariant").value !== "turn"
     ? "Förra spelaren väljer kategori fungerar bara i En i taget – annars snurrar hjulet." : "";
 }
 // Inställningar för valt spel: visa bara de val som hör till spelet
@@ -160,7 +172,7 @@ function tlOpts() {
   const tl = isTL(), hasOpts = tl && quiz.cards.some(c => c.options);
   $("#modeRow").classList.toggle("hidden", !tl);
   $("#timeRow").classList.toggle("hidden", !tl);
-  $("#catRow").classList.toggle("hidden", !(tl && quiz.categories));
+  $("#catRow").classList.toggle("hidden", !quiz.categories);
   $("#optRow").classList.toggle("hidden", !hasOpts);
   $("#qRow").classList.toggle("hidden", tl);
   setSeg("tlVariant", $("#tlVariant").value || "all");
@@ -205,7 +217,12 @@ $("#createBtn").onclick = async () => {
       if (!isTL()) {                                   // slumpa fram valt antal frågor ur paketet
         quiz.pool = quiz.pool || quiz.questions;
         quiz.pick = Math.min(Math.max(parseInt($("#qCount")?.value) || quiz.pool.length, 1), quiz.pool.length);
-        quiz.questions = shuffle([...quiz.pool]).slice(0, quiz.pick);
+        const cm = $("#catMode")?.value || "random";
+        quiz.catMode = quiz.categories && cm !== "off" ? cm : null;
+        quiz.chooserPos = -1;
+        // Med kategorier väljs varje fråga ur hela paketet när kategorin är bestämd
+        quiz.questions = quiz.catMode ? shuffle([...quiz.pool]) : shuffle([...quiz.pool]).slice(0, quiz.pick);
+        quiz.total = quiz.catMode ? quiz.pick : null;
       }
       quiz.auto = false;                               // programledaren är borttagen
       await set(ref(db, `rooms/${code}/state`), lobbyState());
@@ -321,6 +338,7 @@ function renderControls() {
   const titles = { spin: "🎡 Hjulet snurrar", lobby: "Väntar på spelare", media: "Klippet visas", question: "Svarstid pågår", reveal: "Rätt svar visas", leaderboard: "Topplista", final: "Spelet är slut" };
   if (isTurn() && ph === "question") titles.question = state.step === "cat" ? `🎯 ${state.chooserName || state.activeName} väljer kategori åt ${state.activeName}` : state.step === "steal" ? `🙋 ${state.stealerName} gissar` : state.step === "bonus" ? "🎵 Bonusfråga" : `🎯 ${state.activeName}s tur`;
   if (!isTurn() && ph === "question" && state.step === "bonus") titles.question = "🎵 Bonusfråga";
+  if (!isTL() && ph === "question" && state.step === "cat") titles.question = `🎯 ${state.chooserName} väljer kategori åt alla`;
   $("#phaseTitle").textContent = titles[ph] || ph;
   const unit = isTL() ? "Kort" : "Fråga";
   $("#phaseInfo").textContent = q ? `${unit} ${i + 1}/${total()}` : "";
@@ -363,9 +381,13 @@ function publicQuestion(q) {
 }
 async function goQuestion(i) {
   clearTimeout(autoTimer);
-  if (isTL()) return quiz.catMode && quiz.categories ? goCategory(i) : goCard(i);
+  if (quiz.catMode && quiz.categories) return goCategory(i);
+  return isTL() ? goCard(i) : goQ(i);
+}
+async function goQ(i, cat = null) {
   const q = quiz.questions[i];
-  const base = { qIndex: i, qKey: "q" + i, total: quiz.questions.length, question: publicQuestion(q), replay: 0, correct: null, counts: null, startAt: null, duration: q.time, auto: !!quiz.auto };
+  const base = { qIndex: i, qKey: "q" + i, total: total(), question: publicQuestion(q), replay: 0, correct: null, counts: null, startAt: null, duration: q.time, auto: !!quiz.auto,
+    catLabel: cat, cats: null, step: null, chooser: null, chooserName: null };
   if (q.media && q.media.when === "before") {
     await set(ref(db, `rooms/${code}/state`), { ...base, phase: "media" });
     const len = (q.media.end ?? 0) - (q.media.start ?? 0);
@@ -425,15 +447,26 @@ async function startBonus(i, ids) {
 }
 const ins = (tl, Y, t, a) => { const k = tl.findIndex(x => x.y > Y); const e = { y: Y, t }; if (a) e.a = 1; tl.splice(k < 0 ? tl.length : k, 0, e); };
 // Kategorier: vilka har kort kvar, och lägg ett kort ur vald kategori på plats i
+const deckList = () => isTL() ? quiz.order : quiz.questions;
+const catAt = j => isTL() ? quiz.cards[quiz.order[j]].cat : quiz.questions[j].cat;
 function catsLeft(i) {
   const n = {};
-  for (let j = i; j < quiz.order.length; j++) { const c = quiz.cards[quiz.order[j]].cat; if (c && quiz.categories[c]) n[c] = 1; }
+  for (let j = i; j < deckList().length; j++) { const c = catAt(j); if (c && quiz.categories[c]) n[c] = 1; }
   return Object.keys(quiz.categories).filter(k => n[k]);
 }
 function useCat(i, cat) {
-  for (let j = i; j < quiz.order.length; j++)
-    if (quiz.cards[quiz.order[j]].cat === cat) { [quiz.order[i], quiz.order[j]] = [quiz.order[j], quiz.order[i]]; break; }
+  const L = deckList();
+  for (let j = i; j < L.length; j++)
+    if (catAt(j) === cat) { [L[i], L[j]] = [L[j], L[i]]; break; }
   save();
+}
+// Frågesport: spelarna turas om att välja kategori åt alla
+function quizChooser() {
+  const list = sortedPlayers().sort((a, b) => a.name.localeCompare(b.name));
+  if (!list.length) return { chooser: null, chooserName: "" };
+  quiz.chooserPos = ((quiz.chooserPos ?? -1) + 1) % list.length; save();
+  const p = list[quiz.chooserPos];
+  return { chooser: p.id, chooserName: p.name };
 }
 function tlBase(i) {
   return { mode: "timeline", variant: quiz.variant || "all", target: quiz.target, title: quiz.title, qIndex: i, total: total(), replay: 0,
@@ -442,13 +475,23 @@ function tlBase(i) {
 async function goCategory(i) {
   clearTimeout(autoTimer);
   const keys = catsLeft(i);
-  if (keys.length < 2) { if (keys[0]) useCat(i, keys[0]); return goCard(i, { cat: keys[0] ? quiz.categories[keys[0]] : null }); }
+  if (keys.length < 2) {
+    if (keys[0]) useCat(i, keys[0]);
+    const l = keys[0] ? quiz.categories[keys[0]] : null;
+    return isTL() ? goCard(i, { cat: l }) : goQ(i, l);
+  }
   const cats = keys.map(k => ({ k, l: quiz.categories[k] }));
   const upd = {};
-  dealStart(upd);
-  const base = { ...tlBase(i), qKey: `q${i}c`, question: null, cats, cat: null, catLabel: null };
-  if (isTurn()) Object.assign(base, nextActive(upd), chooserInfo());
-  if (quiz.catMode === "player" && isTurn()) {
+  let base;
+  if (isTL()) {
+    dealStart(upd);
+    base = { ...tlBase(i), qKey: `q${i}c`, question: null, cats, cat: null, catLabel: null };
+    if (isTurn()) Object.assign(base, nextActive(upd), chooserInfo());
+  } else {
+    base = { qIndex: i, qKey: `q${i}c`, total: total(), title: quiz.title, question: null, cats, cat: null, catLabel: null, replay: 0, correct: null, counts: null, auto: false };
+    if (quiz.catMode === "player") Object.assign(base, quizChooser());
+  }
+  if (quiz.catMode === "player" && (isTurn() || (!isTL() && base.chooser))) {
     upd.state = { ...base, phase: "question", step: "cat", startAt: serverTimestamp(), duration: 30 };
   } else {
     const k = Math.floor(Math.random() * cats.length);
@@ -460,6 +503,7 @@ async function goCategory(i) {
 async function chooseCat(i, k) {
   const c = state.cats[k];
   useCat(i, c.k);
+  if (!isTL()) return goQ(i, c.l);
   await goCard(i, { keep: isTurn(), cat: c.l });
 }
 async function resolveCat() {
@@ -638,8 +682,8 @@ async function replay() {
 }
 function checkAllAnswered() {
   if (state?.phase !== "question") return;
+  if (state.step === "cat") { if (answers[state.chooser || state.active]) setTimeout(resolveCat, 400); return; }
   if (isTurn()) {
-    if (state.step === "cat") { if (answers[state.chooser || state.active]) setTimeout(resolveCat, 400); return; }
     const need = state.step === "steal" ? state.stealer : state.active;
     const ch = need && answers[need] ? answers[need].choice : null;
     if (ch !== null && (ch >= 0 || (state.step === "place" && ch <= -2))) setTimeout(reveal, 600);
@@ -698,7 +742,7 @@ async function finish() {
 async function restart() {
   if (!confirm("Nollställa poängen och börja om?")) return;
   if (isTL()) { quiz.order = shuffle(quiz.cards.map((_, k) => k)); quiz.turnPos = -1; quiz.lastStealer = null; quiz.keepActive = false; save(); }
-  else if (quiz.pool) { quiz.questions = shuffle([...quiz.pool]).slice(0, quiz.pick || quiz.pool.length); save(); }
+  else if (quiz.pool) { quiz.questions = quiz.catMode ? shuffle([...quiz.pool]) : shuffle([...quiz.pool]).slice(0, quiz.pick || quiz.pool.length); quiz.chooserPos = -1; save(); }
   const upd = { answers: null, state: lobbyState() };
   sortedPlayers().forEach(p => {
     upd[`players/${p.id}/score`] = 0; upd[`players/${p.id}/streak`] = 0; upd[`players/${p.id}/last`] = null;
