@@ -1,0 +1,151 @@
+=====BYT: js/tv.js e210e3d8e199=====
+@@@GAMMALT
+      ${state?.tts ? `<div class="ttsline">${!TTS ? "🗣 Den här webbläsaren kan inte läsa upp frågorna" : `<button id="ttsBtn" class="ghost">🗣 Testa rösten</button> <span id="ttsInfo">${ttsPrimed ? "Frågorna läses upp" : "Tryck här så kan frågorna läsas upp"}</span>`}</div>` : ""}
+@@@NYTT
+      ${state?.tts ? `<div class="ttsline">${!TTS ? "🗣 Den här webbläsaren kan inte läsa upp frågorna" : `<button id="ttsBtn" class="ghost">🗣 Testa rösten</button> <span id="ttsInfo">${ttsNote || (ttsPrimed ? "Frågorna läses upp" : "Tryck här så kan frågorna läsas upp")}</span>`}</div>` : ""}
+@@@SLUT
+@@@GAMMALT
+  const ents = Object.entries(players).filter(([, p]) => p && p.name);
+  const names = ents.map(([id, p]) => { const n = !seenChip.has(id); seenChip.add(id); return `<span class="pchip${n ? " pop" : ""}" style="--pc:${pcol(id)}">${av(id, p.name)}${esc(p.name)}</span>`; }).join("") + `<span class="pchip wait">Väntar på fler…</span>`;
+@@@NYTT
+  const ents = Object.entries(players).filter(([, p]) => p && p.name);
+  const fresh = ents.filter(([id]) => !welcomed.has(id));
+  if (ttsPrimed && state?.tts) { fresh.forEach(([id]) => welcomed.add(id)); greet(fresh.map(([, p]) => p.name)); }
+  const names = ents.map(([id, p]) => { const n = !seenChip.has(id); seenChip.add(id); return `<span class="pchip${n ? " pop" : ""}" style="--pc:${pcol(id)}">${av(id, p.name)}${esc(p.name)}</span>`; }).join("") + `<span class="pchip wait">Väntar på fler…</span>`;
+@@@SLUT
+@@@GAMMALT
+  });
+  onValue(ref(db, `rooms/${code}/players`), s => { players = s.val() || {}; if (!state || state.phase === "lobby") render(); else { updateCounts(); refreshBoard(); } });
+@@@NYTT
+  });
+  onValue(ref(db, `rooms/${code}/leader`), s => { leaderId = s.val(); });
+  onValue(ref(db, `rooms/${code}/players`), s => { players = s.val() || {}; if (!state || state.phase === "lobby") render(); else { updateCounts(); refreshBoard(); } });
+@@@SLUT
+@@@GAMMALT
+function hush() { clearTimeout(speakT); if (TTS && (speechSynthesis.speaking || speechSynthesis.pending)) try { speechSynthesis.cancel(); } catch { /* ignorera */ } }
+const orList = a => a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " eller " + a[a.length - 1];
+@@@NYTT
+function hush() { clearTimeout(speakT); if (TTS && (speechSynthesis.speaking || speechSynthesis.pending)) try { speechSynthesis.cancel(); } catch { /* ignorera */ } }
+const andList = a => a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " och " + a[a.length - 1];
+const orList = a => a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " eller " + a[a.length - 1];
+@@@SLUT
+@@@GAMMALT
+  const i = document.getElementById("ttsInfo");
+  if (i) i.textContent = ttsVoice ? `Röst: ${ttsVoice.name}` : `Ingen svensk röst hittades (${speechSynthesis.getVoices().length} röster totalt)`;
+@@@NYTT
+  if (state?.phase === "lobby" && Object.values(players).some(p => p?.name)) setTimeout(greetAll, 2500);
+  ttsNote = ttsVoice ? `Röst: ${ttsVoice.name}` : `Ingen svensk röst hittades (${speechSynthesis.getVoices().length} röster totalt)`;
+  Object.keys(players).forEach(id => welcomed.add(id));   // hälsas samlat strax efter testmeningen
+  setSound(true);
+  const i = document.getElementById("ttsInfo"); if (i) i.textContent = ttsNote;
+@@@SLUT
+@@@GAMMALT
+  ttsPrimed = true;
+  try { if (!ttsVoice) pickTtsVoice(); speechSynthesis.cancel(); speechSynthesis.resume(); speechSynthesis.speak(utter("Hej! Så här låter frågorna i kväll.")); } catch { /* ignorera */ }
+@@@NYTT
+  ttsPrimed = true;
+  audioCtx();
+  try { new Audio(SILENT).play().catch(() => {}); } catch { /* ignorera */ }
+  try { if (!ttsVoice) pickTtsVoice(); speechSynthesis.cancel(); speechSynthesis.resume(); speechSynthesis.speak(utter("Hej! Så här låter frågorna i kväll.")); } catch { /* ignorera */ }
+@@@SLUT
+@@@GAMMALT
+}
+function testVoice() {
+@@@NYTT
+}
+// Välkomstjingel (spelas med webbläsarens ljudmotor, ingen fil behövs)
+let jctx = null;
+function audioCtx() {
+  try { jctx = jctx || new (window.AudioContext || window.webkitAudioContext)(); jctx.resume(); } catch { /* ignorera */ }
+  return jctx;
+}
+function jingle() {
+  const c = audioCtx(); if (!c) return;
+  const t0 = c.currentTime + 0.05;
+  [[523.25, 0], [659.25, .14], [783.99, .28], [1046.5, .42], [783.99, .62], [1046.5, .76]].forEach(([f, d], k) => {
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = k > 3 ? "sine" : "triangle"; o.frequency.value = f;
+    const len = k === 5 ? .6 : .22;
+    g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.22, t0 + d + .02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + len);
+    o.connect(g).connect(c.destination); o.start(t0 + d); o.stop(t0 + d + len + .05);
+  });
+}
+// Roliga välkomstfraser ({n} = namnet). Slumpas, och samma fras kommer inte två gånger i rad.
+const ONE = [
+  "Välkommen {n}! Nu blir det tuffare för alla andra.",
+  "Där kom {n}! Hoppas du har pluggat.",
+  "{n} är på plats. Lycka till, du kommer att behöva det!",
+  "Varmt välkommen {n}. Det är bara på skoj. Nästan.",
+  "Ett stort välkommen till {n}! Ryktet säger att du är svår att slå.",
+  "{n} har anslutit. Nu börjar det likna något!",
+  "Välkommen {n}! Ta en tugga pepparkaka och håll i dig.",
+  "Applåder för {n}! Kvällens mörka häst, kanske?",
+  "Hej {n}! Snabba fingrar vinner, kom ihåg det."
+];
+const MANY = [
+  "Välkomna {n}! Nu blir det trångt i toppen.",
+  "Där kom {n}! Fler som vill förlora?",
+  "Hej och välkomna {n}. Det här kommer att bli jämnt!"
+];
+let lastLine = "";
+function pickLine(list, n) {
+  let l; do { l = list[Math.floor(Math.random() * list.length)]; } while (list.length > 1 && l === lastLine);
+  lastLine = l;
+  return l.replace("{n}", n);
+}
+function welcomeAll(n) {
+  const lead = leaderId && players[leaderId]?.name;
+  return `Välkomna till kvällens spel! Ikväll spelar ${andList(n)}.` +
+    (lead ? ` Kvällens spelledare är ${lead}, så var snälla mot ${lead}.` : "") +
+    (n.length > 1 ? " Må den snabbaste vinna!" : " Fler får gärna ansluta!");
+}
+// Hälsar spelarna välkomna med jingel och namn (bara i lobbyn och när uppläsning är på)
+const welcomed = new Set();
+let greetQ = [], greetT = null;
+function greet(names, all = false) {
+  if (!TTS || !state?.tts || !ttsPrimed || !names.length) return;
+  greetQ.push(...names);
+  clearTimeout(greetT);
+  greetT = setTimeout(() => {              // samla ihop spelare som går med nästan samtidigt
+    const n = greetQ; greetQ = [];
+    jingle();
+    const txt = all ? welcomeAll(n) : n.length === 1 ? pickLine(ONE, n[0]) : pickLine(MANY, andList(n));
+    setTimeout(() => { try { speechSynthesis.resume(); speechSynthesis.speak(utter(txt)); } catch { /* ignorera */ } }, 1300);
+  }, all ? 0 : 700);
+}
+function greetAll() {
+  const ents = Object.entries(players).filter(([, p]) => p && p.name);
+  ents.forEach(([id]) => welcomed.add(id));
+  greet(ents.map(([, p]) => p.name), true);
+}
+function testVoice() {
+@@@SLUT
+@@@GAMMALT
+  if (state?.phase === "lobby" && state.tts) setTimeout(render, 50);
+@@@NYTT
+  audioCtx();
+  if (state?.phase === "lobby" && state.tts) { setTimeout(render, 50); greetAll(); }
+@@@SLUT
+@@@GAMMALT
+let ttsVoice = null, ttsPrimed = false, spokenKey = null;
+@@@NYTT
+let ttsVoice = null, ttsPrimed = false, spokenKey = null, ttsNote = "", leaderId = null;
+@@@SLUT
+=====BYT: tv.html 2d2a9fb37694=====
+@@@GAMMALT
+<script type="module" src="js/tv.js?v=23"></script>
+@@@NYTT
+<script type="module" src="js/tv.js?v=24"></script>
+@@@SLUT
+=====BYT: js/host.js 5aacd2a7e014=====
+@@@GAMMALT
+  tts: { on: "TV:n läser upp frågan med svensk röst (Frågesport och Händelser). Tryck en gång på TV-skärmen i lobbyn.", off: "Ingen uppläsning." },
+@@@NYTT
+  tts: { on: "TV:n hälsar spelarna välkomna och läser upp frågorna (Frågesport och Händelser). Tryck på Testa rösten på TV:n i lobbyn.", off: "Ingen uppläsning." },
+@@@SLUT
+=====BYT: host.html 8c2f48559990=====
+@@@GAMMALT
+<script type="module" src="js/host.js?v=21"></script>
+@@@NYTT
+<script type="module" src="js/host.js?v=22"></script>
+@@@SLUT
