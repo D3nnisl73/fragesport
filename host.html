@@ -140,6 +140,10 @@ body { background: linear-gradient(rgba(6,9,18,.62), rgba(6,9,18,.8)), url("img/
         <div class="gimg" style="background:#1e4fb8"><svg viewBox="0 0 160 100" aria-hidden="true"><path d="M22 18h70a10 10 0 0 1 10 10v30a10 10 0 0 1-10 10H50l-16 14V68H22a10 10 0 0 1-10-10V28a10 10 0 0 1 10-10z" fill="#0b1f4d"/><path d="M48 34a9 9 0 1 1 12 8c-3 1-3 3-3 6" fill="none" stroke="#f5b301" stroke-width="5" stroke-linecap="round"/><circle cx="57" cy="57" r="3" fill="#f5b301"/><path d="M96 40h44a8 8 0 0 1 8 8v22a8 8 0 0 1-8 8h-6v12l-13-12H96a8 8 0 0 1-8-8V48a8 8 0 0 1 8-8z" fill="#9cc0ff"/><g fill="#1e4fb8"><circle cx="106" cy="59" r="4"/><circle cx="118" cy="59" r="4"/><circle cx="130" cy="59" r="4"/></g></svg></div>
         <div class="gtxt"><b>Frågesport</b><span>Snabbast rätt svar vinner</span><small>250 blandade frågor</small></div>
       </button>
+      <button class="gcard night" data-night="1" data-name="Spelkväll">
+        <div class="gimg" style="background:#3b1d6e"><svg viewBox="0 0 160 100" aria-hidden="true"><g fill="none" stroke-width="6" stroke-linecap="round"><path d="M40 70V40M58 70V28M76 70V50" stroke="#f5b301"/><path d="M98 76h44M104 76V58h32v18M112 58V44h16v14" stroke="#9cc0ff"/></g><path d="M120 18l3 7 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="#f5b301"/><circle cx="30" cy="22" r="4" fill="#f472b6"/><circle cx="88" cy="16" r="3" fill="#4ade80"/></svg></div>
+        <div class="gtxt"><b>Spelkväll</b><span>En runda av varje spel, en gemensam topplista</span><small>4 rundor · kvällspoäng</small></div>
+      </button>
     </div>
 
     <div id="setBox" class="panel setbox hidden">
@@ -166,13 +170,23 @@ body { background: linear-gradient(rgba(6,9,18,.62), rgba(6,9,18,.8)), url("img/
           <div class="stepper"><button class="ghost" id="tMinus" aria-label="Minska">−</button><b><span id="tVal">30</span> s</b><button class="ghost" id="tPlus" aria-label="Öka">+</button></div>
           <div class="ohelp">Tid att placera kortet.</div>
         </div>
+        <div id="nightRow" class="hopt hidden">
+          <div class="olbl">Längd</div>
+          <div class="segs"><button class="seg" data-for="nightLen" data-v="short">Kort kväll</button><button class="seg" data-for="nightLen" data-v="long">Lång kväll</button></div>
+          <div class="ohelp" data-help="nightLen"></div>
+        </div>
+        <div id="blitzRow" class="hopt hidden">
+          <div class="olbl">Blixtfinal</div>
+          <div class="segs"><button class="seg" data-for="blitz" data-v="on">På</button><button class="seg" data-for="blitz" data-v="off">Av</button></div>
+          <div class="ohelp" data-help="blitz"></div>
+        </div>
         <div id="qRow" class="hopt hidden">
           <div class="olbl">Antal frågor</div>
           <div class="stepper"><button class="ghost" id="qMinus" aria-label="Färre">−</button><b><span id="qVal">15</span> st</b><button class="ghost" id="qPlus" aria-label="Fler">+</button></div>
           <div class="ohelp" id="qHelp">Frågorna slumpas.</div>
         </div>
       </div>
-      <input type="hidden" id="tlVariant" value="all"><input type="hidden" id="optMode" value="after"><input type="hidden" id="catMode" value="random"><input type="hidden" id="qCount" value="15">
+      <input type="hidden" id="tlVariant" value="all"><input type="hidden" id="optMode" value="after"><input type="hidden" id="catMode" value="random"><input type="hidden" id="qCount" value="15"><input type="hidden" id="blitz" value="on"><input type="hidden" id="nightLen" value="short">
       <div class="setfoot">
         <span class="muted small" id="pickHint"></span>
         <button id="createBtn" class="go" disabled>Skapa spelrum ➜</button>
@@ -257,6 +271,6 @@ body { background: linear-gradient(rgba(6,9,18,.62), rgba(6,9,18,.8)), url("img/
     </div>
   </section>
 </div>
-<script type="module" src="js/host.js?v=19"></script>
+<script type="module" src="js/host.js?v=20"></script>
 </body>
 </html>

@@ -19,9 +19,51 @@ function lobbyState() {
   const st = { phase: "lobby", total: total(), title: quiz.title };
   if (isTL()) { st.mode = "timeline"; st.target = quiz.target; st.variant = quiz.variant || "all"; st.tokens = !!quiz.tokens; st.extraTurn = !!quiz.extraTurn; }
   st.auto = !!quiz.auto;
+  if (quiz.night) st.night = { idx: quiz.night.idx, n: NIGHT.length, name: NIGHT[quiz.night.idx].name, next: NIGHT[quiz.night.idx + 1]?.name || null };
   const items = isTL() ? quiz.cards : quiz.questions;
   if (items.some(x => x?.media?.type === "youtube")) st.yt = true;
   return st;
+}
+
+// ---------- Spelkväll: en runda av varje spel med gemensamma kvällspoäng ----------
+const NIGHT = [
+  { name: "Frågesport", deck: "spel/fragor-blandat.json" },
+  { name: "Händelser", deck: "spel/tidslinje-handelser.json" },
+  { name: "Ljud", deck: "spel/tidslinje-ljud.json" },
+  { name: "Låtar", deck: "spel/tidslinje-musik.json" }
+];
+const NIGHT_PTS = [10, 8, 6, 5, 4, 3, 2, 1];   // kvällspoäng efter placering i varje runda
+let nightMode = false;
+async function loadRound(idx, len) {
+  const r = NIGHT[idx], long = len === "long";
+  const q = normalize(await (await fetch(r.deck + "?t=" + Date.now())).json());
+  if (q.mode === "timeline") {
+    q.order = shuffle(q.cards.map((_, k) => k)); q.variant = "all";
+    q.turnOrder = []; q.turnPos = -1; q.lastStealer = null; q.keepActive = false;
+    q.catMode = null; q.optMode = q.cards.some(c => c.options) ? "after" : "direct";
+    q.target = Math.min(q.target, long ? 8 : 5);
+  } else {
+    q.pool = q.questions; q.pick = Math.min(long ? 15 : 8, q.pool.length);
+    q.catMode = null; q.chooserPos = -1; q.questions = shuffle([...q.pool]).slice(0, q.pick); q.total = null;
+    q.blitz = true;
+  }
+  q.auto = false; q.title = `Spelkväll · ${r.name}`;
+  q.night = { idx, len };
+  quiz = q;
+}
+// Nästa runda (eller en ny kväll): ladda kortleken och nollställ rundans poäng
+async function goRound(idx, newNight = false) {
+  if (newNight && !confirm("Börja en ny spelkväll? Kvällspoängen nollställs.")) return;
+  try { await loadRound(idx, quiz.night.len); } catch (e) { return alert("Kunde inte hämta nästa spel: " + e.message); }
+  save();
+  const upd = { answers: null, state: lobbyState(), "meta/title": quiz.title };
+  sortedPlayers().forEach(p => {
+    ["score", "streak", "last", "tl", "stars", "steals", "tokens"].forEach(k => { upd[`players/${p.id}/${k}`] = k === "score" || k === "streak" ? 0 : null; });
+    if (newNight) { upd[`players/${p.id}/night`] = null; upd[`players/${p.id}/nightAdd`] = null; }
+  });
+  revealing = null;
+  await update(ref(db, `rooms/${code}`), upd);
+  $("#gTitle").textContent = quiz.title;
 }
 
 // ---------- Frågor ----------
@@ -134,6 +176,17 @@ $("#pasteBtn").onclick = () => {
 // Spelkorten: välj spel, hämta kortleken och visa dess inställningar
 document.querySelectorAll(".gcard").forEach(b => b.onclick = async () => {
   document.querySelectorAll(".gcard").forEach(c => { c.classList.toggle("on", c === b); c.setAttribute("aria-pressed", c === b); });
+  nightMode = !!b.dataset.night;
+  if (nightMode) {
+    quiz = null; deckName = "Spelkväll";
+    $("#setBox").classList.remove("hidden"); $("#loadInfo").innerHTML = "";
+    ["modeRow", "optRow", "catRow", "timeRow", "qRow", "blitzRow"].forEach(id => $("#" + id).classList.add("hidden"));
+    $("#nightRow").classList.remove("hidden");
+    setSeg("nightLen", $("#nightLen").value || "short");
+    $("#createBtn").disabled = false;
+    return $("#setBox").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+  }
+  $("#nightRow").classList.add("hidden");
   try { setQuiz(await (await fetch(b.dataset.deck + "?t=" + Date.now())).json(), b.dataset.name); }
   catch (err) { $("#setBox").classList.remove("hidden"); $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ Kunde inte hämta spelet: ${esc(err.message)}</span>`; }
   $("#setBox").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
@@ -142,6 +195,8 @@ document.querySelectorAll(".gcard").forEach(b => b.onclick = async () => {
 const HELP = {
   tlVariant: { all: "Alla placerar på sin egen tidslinje samtidigt.", turn: "En spelare har turen – de andra kan trycka 🙋 Jag vill gissa." },
   optMode: { after: "Artist/låt visas först för den som placerat rätt – bonusfråga.", direct: "Alternativen visas samtidigt som man placerar kortet.", never: "Man gissar bara årtal." },
+  nightLen: { short: "Frågesport 8 frågor, sedan först till 5 kort i Händelser, Ljud och Låtar. Cirka 45 minuter.", long: "Frågesport 15 frågor, sedan först till 8 kort i varje tidslinjespel. Cirka 1,5 timme." },
+  blitz: { on: "De tre sista frågorna har kortare svarstid och ger dubbla poäng.", off: "Alla frågor ger vanliga poäng." },
   catMode: { random: "Ett hjul på TV:n slumpar kategori för varje kort.", player: "Tidslinje: förra spelaren väljer åt den som har turen (bara i En i taget). Frågesport: spelarna turas om att välja kategori åt alla.", off: "Alla kort blandas utan kategorier." }
 };
 function setSeg(key, v) {
@@ -153,6 +208,7 @@ function setSeg(key, v) {
 document.querySelectorAll(".seg").forEach(b => b.onclick = () => setSeg(b.dataset.for, b.dataset.v));
 const LBL = { all: "Alla samtidigt", turn: "En i taget", after: "Bonusfråga efter rätt årtal", direct: "Alternativ direkt", never: "Bara årtal", random: "Hjulet", player: "Förra spelaren väljer", off: "Utan kategorier" };
 function summary() {
+  if (nightMode) { $("#setTitle").textContent = "Inställningar för Spelkväll"; $("#sumTxt").textContent = `${$("#nightLen").value === "long" ? "Lång" : "Kort"} kväll · Frågesport → Händelser → Ljud → Låtar`; return; }
   if (!quiz) { $("#sumTxt").textContent = ""; $("#setTitle").textContent = "Inställningar"; return; }
   $("#setTitle").textContent = `Inställningar för ${deckName || quiz.title}`;
   const p = [];
@@ -163,6 +219,7 @@ function summary() {
     p.push(`${tlTime} s`, `först till ${quiz.target}`);
   } else {
     p.push(`${$("#qCount").value} frågor`);
+    if ($("#blitz").value === "on") p.push("Blixtfinal");
     if (!$("#catRow").classList.contains("hidden")) p.push(LBL[$("#catMode").value]);
   }
   $("#sumTxt").textContent = p.join(" · ");
@@ -178,6 +235,8 @@ function tlOpts() {
   $("#catRow").classList.toggle("hidden", !quiz.categories);
   $("#optRow").classList.toggle("hidden", !hasOpts);
   $("#qRow").classList.toggle("hidden", tl);
+  $("#blitzRow").classList.toggle("hidden", tl);
+  if (!tl) setSeg("blitz", $("#blitz").value || "on");
   setSeg("tlVariant", $("#tlVariant").value || "all");
   setSeg("catMode", $("#catMode").value || "random");
   if (hasOpts) setSeg("optMode", "after");                  // alternativen kommer efter att man placerat kortet
@@ -202,12 +261,17 @@ function newCode() {
 }
 $("#createBtn").onclick = async () => {
   $("#createBtn").disabled = true;
+  if (nightMode) {
+    try { await loadRound(0, $("#nightLen").value === "long" ? "long" : "short"); }
+    catch (e) { $("#createBtn").disabled = false; return alert("Kunde inte hämta spelen: " + e.message); }
+  }
   for (let i = 0; i < 8; i++) {
     const c = newCode();
     const r = await runTransaction(ref(db, `rooms/${c}/meta`), cur => cur ? undefined : { hostUid: uid, createdAt: Date.now(), title: quiz.title });
     if (r.committed) {
       code = c;
-      if (isTL()) {
+      if (nightMode) { /* rundan är redan förberedd av loadRound */ }
+      else if (isTL()) {
         quiz.order = shuffle(quiz.cards.map((_, k) => k));
         quiz.variant = $("#tlVariant")?.value === "turn" ? "turn" : "all";
         quiz.turnOrder = []; quiz.turnPos = -1; quiz.lastStealer = null; quiz.keepActive = false;
@@ -217,7 +281,7 @@ $("#createBtn").onclick = async () => {
         const om = $("#optMode")?.value;
         quiz.optMode = quiz.cards.some(c => c.options) && (om === "after" || om === "never") ? om : "direct";
       }
-      if (!isTL()) {                                   // slumpa fram valt antal frågor ur paketet
+      if (!nightMode && !isTL()) {                     // slumpa fram valt antal frågor ur paketet
         quiz.pool = quiz.pool || quiz.questions;
         quiz.pick = Math.min(Math.max(parseInt($("#qCount")?.value) || quiz.pool.length, 1), quiz.pool.length);
         const cm = $("#catMode")?.value || "random";
@@ -226,6 +290,8 @@ $("#createBtn").onclick = async () => {
         // Med kategorier väljs varje fråga ur hela paketet när kategorin är bestämd
         quiz.questions = quiz.catMode ? shuffle([...quiz.pool]) : shuffle([...quiz.pool]).slice(0, quiz.pick);
         quiz.total = quiz.catMode ? quiz.pick : null;
+        quiz.blitz = $("#blitz")?.value !== "off";
+        quiz.night = null;
       }
       quiz.auto = false;                               // programledaren är borttagen
       await set(ref(db, `rooms/${code}/state`), lobbyState());
@@ -411,7 +477,12 @@ function renderControls() {
   }
   if (ph === "reveal") c.append(btn("Visa topplista ▶", () => update(ref(db, `rooms/${code}/state`), { phase: "leaderboard" })));
   if (ph === "reveal" || ph === "leaderboard") c.append(btn(last ? "Visa slutresultat 🏆" : (isTL() ? "Nästa kort ▶" : "Nästa fråga ▶"), () => last ? finish() : goQuestion(i + 1), ph === "reveal" ? "ghost" : ""));
-  if (ph === "final") c.append(btn(isTL() ? "Spela igen med samma kort" : quiz.pool && quiz.pick < quiz.pool.length ? "Spela igen med nya slumpade frågor" : "Spela igen med samma frågor", restart, "ghost"));
+  if (ph === "final" && quiz.night) {
+    const last = quiz.night.idx >= NIGHT.length - 1;
+    if (!last) c.append(btn(`Nästa runda: ${NIGHT[quiz.night.idx + 1].name} ▶`, () => goRound(quiz.night.idx + 1)));
+    else c.append(btn("Ny spelkväll", () => goRound(0, true), "ghost"));
+  }
+  else if (ph === "final") c.append(btn(isTL() ? "Spela igen med samma kort" : quiz.pool && quiz.pick < quiz.pool.length ? "Spela igen med nya slumpade frågor" : "Spela igen med samma frågor", restart, "ghost"));
   clearTimeout(autoNext);
   if (quiz.auto && ph === "reveal") {
     const key = state.qKey;
@@ -435,7 +506,9 @@ async function goQuestion(i) {
 }
 async function goQ(i, cat = null) {
   const q = quiz.questions[i];
-  const base = { qIndex: i, qKey: "q" + i, total: total(), question: publicQuestion(q), replay: 0, correct: null, counts: null, startAt: null, duration: q.time, auto: !!quiz.auto,
+  // Blixtfinal: de tre sista frågorna har kortare tid och dubbla poäng
+  const blitz = !!quiz.blitz && total() > 3 && i >= total() - 3;
+  const base = { qIndex: i, qKey: "q" + i, total: total(), question: publicQuestion(q), replay: 0, correct: null, counts: null, startAt: null, duration: blitz ? Math.max(8, Math.round(q.time * .6)) : q.time, auto: !!quiz.auto, blitz,
     catLabel: cat, cats: null, step: null, chooser: null, chooserName: null };
   if (q.media && q.media.when === "before") {
     await set(ref(db, `rooms/${code}/state`), { ...base, phase: "media" });
@@ -762,7 +835,7 @@ async function reveal() {
     if (a && a.choice >= 0 && a.choice < counts.length) counts[a.choice]++;
     const correct = !!a && a.choice === q.correct;
     const streak = correct ? (p.streak || 0) + 1 : 0;
-    const points = a ? calcPoints(correct, a.at - state.startAt, dur, q.points, streak) : 0;
+    const points = a ? calcPoints(correct, a.at - state.startAt, dur, q.points, streak) * (state.blitz ? 2 : 1) : 0;
     return { ...p, correct, streak, points, newScore: p.score + points, answered: !!a, choice: a ? a.choice : null, ms: a ? Math.max(0, a.at - state.startAt) : null };
   }).sort((a, b) => b.newScore - a.newScore || a.name.localeCompare(b.name));
   const fastest = results.filter(r => r.correct).sort((a, b) => a.ms - b.ms)[0];
@@ -793,6 +866,18 @@ async function finish() {
   for (let k = 1; k < lb.length; k++) if (lb[k].score === lb[k - 1].score && lb[k].stars === lb[k - 1].stars) lb[k].rank = lb[k - 1].rank;
   const upd = { "state/phase": "final", "state/leaderboard": lb.slice(0, 10) };
   list.forEach((p, idx) => { upd[`players/${p.id}/last/rank`] = lb[idx].rank; });
+  if (quiz.night) {                              // Spelkväll: placeringen ger kvällspoäng
+    const nb = list.map((p, idx) => { const add = NIGHT_PTS[lb[idx].rank - 1] ?? 1; return { id: p.id, name: p.name, add, total: (p.night || 0) + add }; })
+      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+    nb.forEach((r, k) => { r.rank = k > 0 && nb[k - 1].total === r.total ? nb[k - 1].rank : k + 1; upd[`players/${r.id}/night`] = r.total; upd[`players/${r.id}/nightAdd`] = r.add; });
+    upd["state/nightBoard"] = nb.slice(0, 10);
+    upd["state/night"] = lobbyState().night;
+    if (quiz.night.idx >= NIGHT.length - 1) {
+      upd["state/nightFinal"] = true;
+      upd["state/leaderboard"] = nb.slice(0, 10).map(r => ({ id: r.id, name: r.name, score: r.total, rank: r.rank }));
+      nb.forEach(r => { upd[`players/${r.id}/last/rank`] = r.rank; });
+    }
+  }
   await update(ref(db, `rooms/${code}`), upd);
 }
 async function restart() {
