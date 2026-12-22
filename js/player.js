@@ -172,6 +172,7 @@ function render() {
   if (ph === "final") {
     const r = (me.last || {}).rank;
     const icon = r === 1 ? "🥇" : r === 2 ? "🥈" : r === 3 ? "🥉" : "🎊";
+    if (state.night) return nightMsg(icon, r);
     return msg(icon, r ? `Du kom ${ordinal(r)}!` : "Spelet är slut", `${me.score || 0} poäng`);
   }
 }
@@ -183,7 +184,7 @@ function renderQuestion() {
   if (answered) return msg("📨", "Svar skickat", "Vänta på att tiden går ut…");
   show("vQ");
   const q = state.question || {};
-  $("#qNum").textContent = `Fråga ${state.qIndex + 1} av ${state.total}${state.catLabel ? " · " + state.catLabel : ""}`;
+  $("#qNum").textContent = `${state.blitz ? "⚡ Blixtfinal ×2 · " : ""}Fråga ${state.qIndex + 1} av ${state.total}${state.catLabel ? " · " + state.catLabel : ""}`;
   $("#qText").textContent = q.text || "";
   const box = $("#qAnswers");
   box.className = "answers" + ((q.options || []).length <= 2 ? " two" : "");
@@ -270,8 +271,16 @@ function renderTL(ph) {
   if (ph === "final") {
     const rk = l.rank;
     const icon = rk === 1 ? "🥇" : rk === 2 ? "🥈" : rk === 3 ? "🥉" : "🎊";
+    if (state.night) return nightMsg(icon, rk);
     return msg(icon, rk ? `Du kom ${ordinal(rk)}!` : "Spelet är slut", scoreTxt());
   }
+}
+// Spelkväll: rundans placering och kvällspoäng
+function nightMsg(icon, rk) {
+  const n = state.night, nb = state.nightBoard || [], mine = nb.find(r => r.id === uid);
+  if (state.nightFinal) return msg(icon, rk ? `Du kom ${ordinal(rk)} ikväll!` : "Spelkvällen är slut", `${me.night || 0} kvällspoäng`);
+  return msg(icon, rk ? `${ordinal(rk)} i ${n.name}` : `${n.name} är klar`,
+    `+${me.nightAdd || 0} kvällspoäng · totalt ${me.night || 0}` + (mine ? `\nDu ligger ${ordinal(mine.rank)} i kvällen` : "") + (n.next ? `\nNästa runda: ${n.next}` : ""));
 }
 function renderTLQuestion(opt = {}) {
   const key = state.qKey;

@@ -372,6 +372,19 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 @keyframes grow { from { transform: scaleY(.05); } }
 @keyframes rise { from { transform: translateY(5vh); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .who .names .pchip.pop, .rbar .rb, .pod .p { animation: none; } }
+.blitzchip { background: linear-gradient(90deg,#f5b301,#fb923c) !important; color: #1a1205; font-weight: 800; border: 0 !important; animation: blz 1.2s ease-in-out infinite alternate; }
+@keyframes blz { from { box-shadow: 0 0 0 0 rgba(245,179,1,.0); } to { box-shadow: 0 0 3vh .4vh rgba(245,179,1,.55); } }
+.nightchip { display: inline-block; padding: .8vh 2.2vh; border-radius: 99vh; background: rgba(167,139,250,.18); border: 1px solid rgba(167,139,250,.5); font-size: 2.6vh; margin-bottom: 1.4vh; }
+.nightw { display: grid; grid-template-columns: 1fr 1.2fr; gap: 4vw; align-items: start; margin-top: 2vh; }
+.nightw h2 { font-size: 3.4vh; margin: 0 0 1.6vh; color: var(--muted); font-weight: 600; }
+.nrow { display: flex; align-items: center; gap: 1.6vh; padding: 1.2vh 2vh; margin-bottom: 1vh; border-radius: 1.6vh; background: var(--panel2); font-size: 3.2vh; }
+.nrow.top { background: linear-gradient(90deg, rgba(245,179,1,.28), var(--panel2)); }
+.nrow .k { width: 4vh; text-align: center; font-weight: 800; color: var(--muted); }
+.nrow .n2 { flex: 1; }
+.nrow .add { color: #4ade80; font-weight: 700; font-size: 2.6vh; }
+.nrow b { min-width: 7vh; text-align: right; }
+.nextr { margin-top: 2vh; font-size: 2.8vh; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .blitzchip { animation: none; } }
 .catchip { display: inline-block; padding: .6vh 2vh; border-radius: 99vh; background: var(--panel2); border: 1px solid var(--line); font-size: 2.8vh; margin-bottom: 1vh; }
 </style>`);
 function tlBoard() {
@@ -437,6 +450,7 @@ function renderLobby() {
       <div class="code">${esc(code)}</div>
     </div>
     <div class="who">
+      ${state?.night ? `<div class="nightchip">🌙 Spelkväll · runda ${state.night.idx + 1} av ${state.night.n}: <b>${esc(state.night.name)}</b></div>` : ""}
       <h1>Vilka spelar ikväll?</h1>
       <div class="muted" style="font-size:3vh"><b style="color:var(--text)">${ents.length} spelare</b> har gått med</div>
       <div class="names">${names}</div>
@@ -512,7 +526,7 @@ let pausedFor = null;
 function renderQuestion() {
   useQ(true);
   const q = state.question, m = mediaFor(q);
-  qt.innerHTML = (state.catLabel ? `<div class="catchip">${esc(state.catLabel)}</div>` : "") + `<div>${esc(q.text)}</div>`;
+  qt.innerHTML = (state.blitz ? `<div class="catchip blitzchip">⚡ Blixtfinal · dubbla poäng</div> ` : "") + (state.catLabel ? `<div class="catchip">${esc(state.catLabel)}</div>` : "") + `<div>${esc(q.text)}</div>`;
   const showM = m && (m.when === "during" || m.type === "image" || media.key === mk());
   qv.classList.toggle("nm", !isTL() && !showM);
   setMedia(m, showM);
@@ -626,13 +640,25 @@ function renderBoard() {
     <div class="lbw"><div class="pod">${pod}</div>${rest || climb ? `<div class="rest">${rest}${climb}</div>` : ""}</div>`;
 }
 
+function renderNight() {
+  const nb = state.nightBoard || [], rlb = (state.leaderboard || []);
+  const nightRows = nb.slice(0, 8).map((r, k) => `<div class="nrow${r.rank === 1 ? " top" : ""}"><span class="k">${r.rank}</span>${av(r.id, r.name)}<span class="n2">${esc(r.name)}</span><span class="add">+${r.add}</span><b>${r.total} p</b></div>`).join("");
+  const roundTop = rlb.slice(0, 3).map(r => `<div class="nrow"><span class="k">${["🥇", "🥈", "🥉"][r.rank - 1] || r.rank}</span>${av(r.id || r.name, r.name)}<span class="n2">${esc(r.name)}</span><b>${unitTxt(r)}</b></div>`).join("");
+  const n = state.night;
+  ov.innerHTML = `<div class="nightchip">🌙 Spelkväll · runda ${n.idx + 1} av ${n.n} klar</div>
+    <h1 style="font-size:6vh;margin:0">${esc(n.name)} – vinnare: ${esc(rlb[0]?.name || "")}</h1>
+    <div class="nightw"><div><h2>Rundan</h2>${roundTop}</div><div><h2>Kvällens ställning</h2>${nightRows}</div></div>
+    ${n.next ? `<div class="nextr">Nästa runda: <b style="color:var(--text)">${esc(n.next)}</b></div>` : ""}`;
+}
 function renderFinal() {
   useQ(false);
+  if (state.night && state.nightBoard && !state.nightFinal) return renderNight();
   const lb = state.leaderboard || [];
   const pod = [lb[1], lb[0], lb[2]];
   const h = [28, 40, 20], col = ["#9aa4bf", "#f5b301", "#c0793c"], medal = ["🥈", "🥇", "🥉"];
-  ov.innerHTML = `<h1 style="text-align:center;font-size:6vh">Vinnare 🎉</h1><div class="podium">${pod.map((r, i) => r ? `
-    <div class="p"><div class="nm">${esc(r.name)}</div><div class="sc">${unitTxt(r)}</div>
+  const ut = r => state.nightFinal ? `${r.score} p` : unitTxt(r);
+  ov.innerHTML = `<h1 style="text-align:center;font-size:6vh">${state.nightFinal ? "Kvällens vinnare 🌙🎉" : "Vinnare 🎉"}</h1><div class="podium">${pod.map((r, i) => r ? `
+    <div class="p"><div class="nm">${esc(r.name)}</div><div class="sc">${ut(r)}</div>
     <div class="blk" style="height:${h[i]}vh;background:linear-gradient(180deg,${col[i]},${col[i]}55)">${medal[i]}</div></div>` : `<div class="p"></div>`).join("")}
   </div>${lb.length > 3 ? `<div class="muted" style="text-align:center;font-size:2.6vh">${lb.slice(3, 10).map(r => `${r.rank}. ${esc(r.name)} (${r.score})`).join(" · ")}</div>` : ""}`;
 }
