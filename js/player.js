@@ -9,7 +9,40 @@ let pick = { tag: null, slot: null, guess: null };
 const isTL = () => state?.mode === "timeline";
 const isTurn = () => isTL() && state.variant === "turn";
 const CATC = ["#e5484d", "#f5b301", "#e05fae", "#3e7bfa", "#2fb36b", "#7c5cff"]; // samma kategorifärger som på TV:n
-const scoreTxt = () => isTL() ? `${me.score || 0} kort${me.stars ? " · " + me.stars + "⭐" : ""}${state.tokens ? " · " + (me.tokens || 0) + "🪙" : ""}` : `${me.score || 0} p`;
+const scoreTxt = () => isTL() ? `${me.score || 0} kort${me.stars ? " · " + me.stars + "⭐" : ""}${state.tokens ? " · " + (me.tokens || 0) + "🪙" : ""}`
+  : `${me.score || 0} p${me.last?.rank ? " · " + ordinal(me.last.rank) : ""}${(me.streak || 0) > 1 ? " · 🔥" + me.streak : ""}`;
+// Samma färg för spelaren som på TV:n och värdsidan (räknas fram ur spelarens id)
+const PCOL = ["#f5b301", "#22d3ee", "#f472b6", "#4ade80", "#a78bfa", "#fb923c", "#60a5fa", "#f87171"];
+const pcol = id => me?.c != null && id === uid ? PCOL[me.c % PCOL.length] : (() => { let h = 2166136261; for (const c of String(id || "")) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return PCOL[((h >>> 0) >>> 7) % PCOL.length]; })();
+const ini = n => esc((n || "?").trim().slice(0, 1).toUpperCase());
+document.head.insertAdjacentHTML("beforeend", `<style>
+#nameInput, #codeInput { min-height: 60px; font-size: 22px; }
+#nameBtn, #codeBtn { width: 100%; min-height: 58px; font-size: 20px; }
+.mav { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--pc); color: #0b0f1a; font-style: normal; font-weight: 900; font-size: 12px; margin-right: 6px; vertical-align: middle; }
+#meName { display: inline-flex; align-items: center; }
+.bigav { display: grid; place-items: center; width: 110px; height: 110px; margin: 18px auto 8px; border-radius: 50%; background: var(--pc); color: #0b0f1a; font-size: 52px; font-weight: 900; box-shadow: 0 0 0 8px rgba(255,255,255,.08); }
+.st { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; width: 100%; max-width: 340px; }
+.st > div { padding: 12px 14px; border-radius: 16px; background: var(--panel2); border: 1px solid var(--line); text-align: left; }
+.st small { display: block; font-size: 12px; color: var(--muted); }
+.st b { font-size: 26px; }
+.st em { font-style: normal; font-weight: 900; font-size: 14px; margin-left: 6px; }
+.st em.up { color: var(--good); } .st em.dn { color: #f87171; }
+.gap2 { margin: 10px auto 0; max-width: 340px; padding: 12px 14px; border-radius: 16px; background: rgba(124,92,255,.14); border: 1px solid #7c5cff; font-size: 15px; }
+#msgExtra { width: 100%; display: flex; flex-direction: column; align-items: center; }
+.cfw { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+.cfw i { position: absolute; top: -20px; width: 9px; height: 15px; border-radius: 2px; animation: cf 1.8s ease-in forwards; }
+@keyframes cf { to { transform: translateY(110vh) rotate(540deg); } }
+@media (prefers-reduced-motion: reduce) { .cfw { display: none; } }
+</style>`);
+function extra(html) { $("#msgExtra").innerHTML = html; }
+function stats(l, gapOnly) {
+  const mv = l.prev == null || l.prev === l.rank ? "" : l.prev > l.rank ? `<em class="up">▲ ${l.prev - l.rank}</em>` : `<em class="dn">▼ ${l.rank - l.prev}</em>`;
+  const gap = l.ahead ? `<b>${l.ahead.gap} poäng</b> efter ${esc(l.ahead.name)}` : l.lead ? `<b>${l.lead.gap} poäng</b> före ${esc(l.lead.name)}` : "";
+  const st = gapOnly || !l.rank ? "" : `<div class="st"><div><small>Placering</small><b>${ordinal(l.rank)}</b>${mv}</div><div><small>I rad</small><b>${me.streak || 0} rätt</b></div></div>`;
+  return st + (gap ? `<div class="gap2">${gap}</div>` : "");
+}
+const confetti = () => `<div class="cfw" aria-hidden="true">${Array.from({ length: 24 }, (_, i) =>
+  `<i style="left:${(i * 41) % 100}%;background:${PCOL[i % PCOL.length]};animation-delay:${(i % 6) * .12}s"></i>`).join("")}</div>`;
 const yr = c => c.a ? `${Math.floor(c.y / 10) * 10}-talet` : String(c.y);       // ungefärliga årtal visas som decennium
 const ryr = r => r.approx ? `${Math.floor(r.year / 10) * 10}-talet` : String(r.year);
 
@@ -17,7 +50,7 @@ const views = ["vCode", "vName", "vMsg", "vQ"];
 function show(id) { views.forEach(v => $("#" + v).classList.toggle("hidden", v !== id)); }
 function msg(icon, title, text = "") {
   document.getElementById("tlMine")?.remove();
-  $("#msgIcon").textContent = icon; $("#msgTitle").textContent = title; $("#msgText").textContent = text; show("vMsg");
+  $("#msgIcon").textContent = icon; $("#msgTitle").textContent = title; $("#msgText").textContent = text; $("#msgExtra").innerHTML = ""; show("vMsg");
 }
 
 async function start() {
@@ -72,7 +105,7 @@ function enter() {
       return;
     }
     me = s.val();
-    $("#meName").textContent = me.name; $("#meName").classList.remove("hidden");
+    $("#meName").innerHTML = `<i class="mav" style="--pc:${pcol(uid)}">${ini(me.name)}</i>${esc(me.name)}`; $("#meName").classList.remove("hidden");
     $("#meScore").textContent = state ? scoreTxt() : (me.score || 0) + " p"; $("#meScore").classList.remove("hidden");
     render();
   }));
@@ -120,21 +153,21 @@ function render() {
   const ph = state.phase;
   $("#meScore").textContent = scoreTxt();
   if (isTL()) return renderTL(ph);
-  if (ph === "lobby") return msg("🎉", `Välkommen ${me.name}!`, "Titta på TV:n. Spelet startar snart.");
+  if (ph === "lobby") { msg("🎉", `Välkommen ${me.name}!`, "Titta på TV:n. Spelet startar snart."); return extra(`<div class="bigav" style="--pc:${pcol(uid)}">${ini(me.name)}</div><div class="muted" style="font-size:14px">Så här syns du på TV:n</div>`); }
   if (ph === "media") return msg("📺", "Titta och lyssna på TV:n", `Fråga ${state.qIndex + 1} av ${state.total}`);
   if (ph === "spin") return msg("🎡", "Hjulet snurrar…", "Titta på TV:n – vilken kategori blir det?");
   if (ph === "question" && state.step === "cat") return renderCat();
   if (ph === "question") return renderQuestion();
   if (ph === "reveal") {
     const l = me.last || {};
-    if (l.q !== state.qKey) return msg("⌛", "Tiden är ute", "Du hann inte svara.");
-    return l.correct
-      ? msg("✅", `Rätt! +${l.points}`, l.streak > 1 ? `${l.streak} rätt i rad 🔥` : "")
-      : msg("❌", "Fel svar", "Rätt svar var: " + (state.question?.options?.[state.correct] ?? ""));
+    if (l.q !== state.qKey) { msg("⌛", "Tiden är ute", "Du hann inte svara."); return extra(stats(l)); }
+    const secs = l.ms != null ? `Du svarade på ${(l.ms / 1000).toFixed(1).replace(".", ",")} s${l.fastest ? " – snabbast av alla!" : ""}` : "";
+    if (l.correct) { msg("✅", `Rätt! +${l.points}`, secs); return extra(stats(l) + confetti()); }
+    msg("❌", "Fel svar", "Rätt svar var: " + (state.question?.options?.[state.correct] ?? "")); return extra(stats(l));
   }
   if (ph === "leaderboard") {
     const l = me.last || {};
-    return msg("🏆", `Du ligger ${ordinal(l.rank || "-")}`, `${me.score || 0} poäng`);
+    msg("🏆", `Du ligger ${ordinal(l.rank || "-")}`, `${me.score || 0} poäng`); return extra(stats(l, true));
   }
   if (ph === "final") {
     const r = (me.last || {}).rank;

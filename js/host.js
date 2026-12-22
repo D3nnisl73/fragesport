@@ -253,7 +253,7 @@ function openGame() {
   $("#copyTv").onclick = () => navigator.clipboard?.writeText(tv).then(() => { $("#copyTv").textContent = "Kopierad ✓"; });
   keepAwake();
   unsubs.forEach(u => u()); unsubs = [];
-  unsubs.push(onValue(ref(db, `rooms/${code}/players`), s => { players = s.val() || {}; renderPlayers(); checkAllAnswered(); }));
+  unsubs.push(onValue(ref(db, `rooms/${code}/players`), s => { players = s.val() || {}; assignColors(); renderPlayers(); checkAllAnswered(); }));
   unsubs.push(onValue(ref(db, `rooms/${code}/state`), s => { state = s.val(); renderControls(); }));
   unsubs.push(onValue(ref(db, `rooms/${code}/meta`), s => { if (!s.exists()) reset(); }));
   // Spelledare: en spelare som får trycka "Nästa" på sin mobil
@@ -274,7 +274,7 @@ function showTv() {
   $("#tvPanel").classList.toggle("hidden", !open);
   $("#tvToggle").setAttribute("aria-expanded", String(open));
 }
-const PCOL = ["#f5b301", "#22d3ee", "#e05fae", "#2fb36b", "#a78bfa", "#fb923c", "#60a5fa", "#f87171"];
+const PCOL = ["#f5b301", "#22d3ee", "#f472b6", "#4ade80", "#a78bfa", "#fb923c", "#60a5fa", "#f87171"];
 async function leaderCmd(c) {
   if (!state || !quiz || busy) return;
   if (c.ph !== state.phase || (c.q || "") !== (state.qKey || "")) return; // gammalt eller dubbelt tryck
@@ -300,6 +300,17 @@ $("#endBtn").onclick = async () => {
 };
 
 // ---------- Spelare ----------
+// Varje ny spelare får en egen färg (0–7) som TV:n, mobilen och värdsidan använder
+function assignColors() {
+  const used = new Set(Object.values(players).map(p => p?.c).filter(c => c != null));
+  const upd = {};
+  Object.entries(players).filter(([, p]) => p && p.name && p.c == null).forEach(([id]) => {
+    let k = 0; while (used.has(k) && k < PCOL.length) k++;
+    if (k >= PCOL.length) k = used.size % PCOL.length;
+    used.add(k); upd[`players/${id}/c`] = k;
+  });
+  if (Object.keys(upd).length) update(ref(db, `rooms/${code}`), upd).catch(() => {});
+}
 function sortedPlayers() {
   return Object.entries(players).filter(([, p]) => p && p.name)
     .map(([id, p]) => ({ id, ...p, score: p.score || 0 }))
@@ -311,7 +322,7 @@ function renderPlayers() {
   const key = state?.qKey, asking = state?.phase === "question" && state.step !== "cat";
   const nAns = Object.keys(answers).length;
   const byName = [...list].sort((x, y) => x.name.localeCompare(y.name));
-  const col = id => PCOL[byName.findIndex(p => p.id === id) % PCOL.length];
+  const col = id => players[id]?.c != null ? PCOL[players[id].c % PCOL.length] : "#8b96b5";   // samma färg som på TV:n och mobilen
   $("#pTable").innerHTML = list.map(p => {
     const notes = [p.id === leader ? `<span class="lead">Spelledare</span>` : "", asking ? (answers[p.id] ? `<span class="ok">Har svarat</span>` : `<span>Väntar</span>`) : ""].filter(Boolean).join(" · ");
     return `<div class="prow"><div class="pav" style="background:${col(p.id)}">${esc(p.name.slice(0, 1).toUpperCase())}</div>
@@ -616,7 +627,7 @@ async function revealCard() {
   upd["state/answered"] = Object.keys(ans).length;
   upd["state/okCount"] = okCount;
   upd["state/winner"] = winner ? winner.name : null;
-  upd["state/leaderboard"] = results.slice(0, 8).map(r => ({ name: r.name, score: r.cards, stars: r.stars, delta: r.ok ? 1 : 0, rank: r._rank }));
+  upd["state/leaderboard"] = results.slice(0, 8).map(r => ({ id: r.id, name: r.name, score: r.cards, stars: r.stars, delta: r.ok ? 1 : 0, rank: r._rank, prev: r.last?.rank ?? null }));
   await update(ref(db, `rooms/${code}`), upd);
 }
 // En i taget: aktiv spelare har valt – ge snabbaste "Jag vill gissa" chansen
@@ -708,7 +719,7 @@ async function revealTurn() {
   upd["state/reveal"] = { year: Y, approx: c.approx, title: c.title, sub: c.sub || "", answer: c.options && optMode() !== "never" ? c.options[c.correct] : null,
     gotId, got: gotId ? players[gotId].name : null, how, guessOk, extra };
   upd["state/winner"] = winner ? winner.name : null;
-  upd["state/leaderboard"] = results.slice(0, 8).map(r => ({ name: r.name, score: r.cards, stars: r.stars, delta: r.id === gotId ? 1 : 0, rank: r._rank }));
+  upd["state/leaderboard"] = results.slice(0, 8).map(r => ({ id: r.id, name: r.name, score: r.cards, stars: r.stars, delta: r.id === gotId ? 1 : 0, rank: r._rank, prev: r.last?.rank ?? null }));
   await update(ref(db, `rooms/${code}`), upd);
 }
 async function startAnswering() {
@@ -752,26 +763,33 @@ async function reveal() {
     const correct = !!a && a.choice === q.correct;
     const streak = correct ? (p.streak || 0) + 1 : 0;
     const points = a ? calcPoints(correct, a.at - state.startAt, dur, q.points, streak) : 0;
-    return { ...p, correct, streak, points, newScore: p.score + points, answered: !!a, choice: a ? a.choice : null };
+    return { ...p, correct, streak, points, newScore: p.score + points, answered: !!a, choice: a ? a.choice : null, ms: a ? Math.max(0, a.at - state.startAt) : null };
   }).sort((a, b) => b.newScore - a.newScore || a.name.localeCompare(b.name));
+  const fastest = results.filter(r => r.correct).sort((a, b) => a.ms - b.ms)[0];
   results.forEach((r, idx) => {
     const rank = idx > 0 && results[idx - 1].newScore === r.newScore ? results[idx - 1]._rank : idx + 1;
     r._rank = rank;
     upd[`players/${r.id}/score`] = r.newScore;
     upd[`players/${r.id}/streak`] = r.streak;
-    upd[`players/${r.id}/last`] = r.answered ? { q: key, correct: r.correct, points: r.points, streak: r.streak, rank } : { q: null, rank };
+    // Till mobilen: placering före frågan, svarstid och avstånd till närmaste spelare
+    const ahead = results.slice(0, idx).reverse().find(x => x.newScore > r.newScore);
+    const behind = results.slice(idx + 1).find(x => x.newScore < r.newScore);
+    const extra = { prev: r.last?.rank ?? null,
+      ahead: ahead ? { name: ahead.name, gap: ahead.newScore - r.newScore } : null,
+      lead: !ahead && behind ? { name: behind.name, gap: r.newScore - behind.newScore } : null };
+    upd[`players/${r.id}/last`] = r.answered ? { q: key, correct: r.correct, points: r.points, streak: r.streak, rank, ms: r.ms, fastest: fastest?.id === r.id, ...extra } : { q: null, rank, ...extra };
   });
   upd["state/phase"] = "reveal";
   upd["state/correct"] = q.correct;
   upd["state/counts"] = counts;
   upd["state/answered"] = Object.keys(ans).length;
-  upd["state/leaderboard"] = results.slice(0, 8).map(r => ({ name: r.name, score: r.newScore, delta: r.points, rank: r._rank }));
+  upd["state/leaderboard"] = results.slice(0, 8).map(r => ({ id: r.id, name: r.name, score: r.newScore, delta: r.points, rank: r._rank, prev: r.last?.rank ?? null }));
   await update(ref(db, `rooms/${code}`), upd);
 }
 async function finish() {
   const list = sortedPlayers();
   if (isTL()) list.sort((a, b) => b.score - a.score || (b.stars || 0) - (a.stars || 0) || a.name.localeCompare(b.name));
-  const lb = list.map((p, idx) => ({ name: p.name, score: p.score, stars: p.stars || 0, rank: idx + 1 }));
+  const lb = list.map((p, idx) => ({ id: p.id, name: p.name, score: p.score, stars: p.stars || 0, rank: idx + 1 }));
   for (let k = 1; k < lb.length; k++) if (lb[k].score === lb[k - 1].score && lb[k].stars === lb[k - 1].stars) lb[k].rank = lb[k - 1].rank;
   const upd = { "state/phase": "final", "state/leaderboard": lb.slice(0, 10) };
   list.forEach((p, idx) => { upd[`players/${p.id}/last/rank`] = lb[idx].rank; });
