@@ -1,6 +1,44 @@
 import { db, ref, onValue, signIn, serverNow, $, esc, roomFromUrl, joinUrl, qrSvg, COLORS, SHAPES } from "./common.js";
 const gen = n => /[sxz]$/i.test(n || "") ? (n || "") : (n || "") + "s";   // genitiv: Dennis tur, Annas tur
 
+// ---------- Uppläsning (webbläsarens inbyggda svenska röst) ----------
+// iPad/iPhone kräver att rösten startas av ett tryck på sidan första gången: det görs i lobbyn.
+const TTS = "speechSynthesis" in window;
+let ttsVoice = null, ttsPrimed = false, spokenKey = null;
+function pickTtsVoice() {
+  const vs = TTS ? speechSynthesis.getVoices() : [];
+  const sv = vs.filter(v => /^sv/i.test(v.lang));
+  ttsVoice = sv.find(v => /alva|klara|premium|enhanced|natural/i.test(v.name)) || sv[0] || null;
+}
+if (TTS) { pickTtsVoice(); speechSynthesis.onvoiceschanged = pickTtsVoice; }
+function primeTts() {
+  if (!TTS || ttsPrimed) return;
+  ttsPrimed = true;
+  try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch { /* ignorera */ }
+  if (state?.phase === "lobby" && state.tts) render();
+}
+function speak(text) {
+  if (!TTS || !text) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "sv-SE"; if (ttsVoice) u.voice = ttsVoice; u.rate = 1; u.pitch = 1;
+    speechSynthesis.speak(u);
+  } catch { /* ignorera */ }
+}
+function hush() { if (TTS) try { speechSynthesis.cancel(); } catch { /* ignorera */ } }
+const orList = a => a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " eller " + a[a.length - 1];
+function readQuestion() {
+  if (!state?.tts || !state.question || state.step) return;
+  const k = `${state.qKey}:${state.startAt}`;
+  if (spokenKey === k) return;
+  spokenKey = k;
+  const q = state.question;
+  if (isTL()) { if (!q.media && q.text) speak(q.text); return; }   // Händelser: läs händelsen, inte låtar/ljud
+  const t = String(q.text).trim();
+  speak(t + (q.options?.length ? (/[?.!]$/.test(t) ? " " : ". ") + orList(q.options) + "?" : ""));
+}
+
 const main = $("#main");
 let code = roomFromUrl(), state = null, players = {}, answered = 0, ansIds = new Set(), tick = null, ansUnsub = null;
 // Varje spelare får en fast färg utifrån sitt id, samma på TV:n, värdsidan och mobilen
@@ -13,8 +51,18 @@ let media = { key: null, el: null, yt: null, av: null, replayAtQ: 0 };
 let gateResolve = null;
 // viaYt: ljudet sitter i YouTube-spelaren. På iPad/iPhone räknas bara ett tryck direkt i spelaren,
 // så då visas spelaren i rutan (med låtens bild och titel dold) och man trycker på ▶ i den.
+let gateWatch = null;
 function needSound(retry, viaYt = false) {
   soundOk = false;
+  clearTimeout(gateWatch);
+  // Hörs låten fortfarande inte efter en stund: prova reservklippet, annars be värden hoppa över
+  if (viaYt) gateWatch = setTimeout(() => {
+    const g = $("#soundGate");
+    if (g.classList.contains("hidden") || !g.classList.contains("ytgate") || !yt.key || media.key !== yt.key) return;
+    if (yt.idx < yt.ids.length - 1) { yt.idx++; ytLoad(); return needSound(retry, true); }
+    g.classList.add("hidden"); g.classList.remove("ytgate"); gateResolve = null; placeYt();
+    ytError({ data: -1 });
+  }, 15000);
   const g = $("#soundGate");
   g.classList.toggle("ytgate", viaYt);
   g.classList.remove("hidden");
@@ -22,6 +70,7 @@ function needSound(retry, viaYt = false) {
   placeYt();
 }
 function closeGate() {
+  clearTimeout(gateWatch);
   const g = $("#soundGate");
   if (g.classList.contains("hidden")) return;
   g.classList.add("hidden"); g.classList.remove("ytgate");
@@ -62,6 +111,7 @@ function probeSound() {
   try { const a = new Audio(SILENT); a.play().then(() => setSound(true), () => setSound(false)); } catch { setSound(false); }
 }
 function unlockSound(e) {
+  primeTts();
   if (e?.target?.id === "beepBtn") return;
   const wasOff = soundOk !== true;
   if ($("#soundGate").classList.contains("ytgate")) {        // gäller YouTube: försök, men stäng först när låten hörs
@@ -146,7 +196,7 @@ function ytError(e) {
   if ([2, 5, 100, 101, 150].includes(e.data) && yt.idx < yt.ids.length - 1) { yt.idx++; ytLoad(); return; }
   const note = document.createElement("div");
   note.className = "ytblocked";
-  note.innerHTML = `🚫 YouTube låter inte låten spelas här<br><small>Spelledaren kan spela den från mobilen eller gå vidare</small>`;
+  note.innerHTML = `🚫 YouTube låter inte låten spelas här<br><small>Tryck "Hoppa över låten ⏭" på värdsidan</small>`;
   document.querySelectorAll(".ytblocked").forEach(n => n.remove());
   document.body.append(note);
 }
@@ -298,6 +348,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .ytslot { width: 100%; height: 100%; background: #000; }
 .ytbox:has(> .cover) > iframe { position: absolute !important; left: 0 !important; top: 0; width: 100% !important; height: 100% !important; opacity: .01; pointer-events: none; }
 .ytblocked { position: fixed; left: 50%; bottom: 4vh; transform: translateX(-50%); z-index: 50; padding: 2vh 4vh; border-radius: 2vh; background: rgba(127,29,29,.92); border: 2px solid #f87171; font-size: 3vh; font-weight: 800; text-align: center; line-height: 1.35; }
+.ttsline { margin-top: 1.6vh; font-size: 2.6vh; color: var(--muted); }
 .ytblocked small { font-size: 2.2vh; font-weight: 600; opacity: .85; }
 .tlb { display: flex; flex-direction: column; gap: 1.2vh; max-width: 150vh; width: 100%; margin: 0 auto; }
 .tlr { display: grid; grid-template-columns: 26vh 1fr 14vh; align-items: center; gap: 2vh; background: var(--panel2); border: 1px solid var(--line); border-radius: 1.6vh; padding: 1.2vh 2vh; }
@@ -424,11 +475,12 @@ function render() {
   const ph = state?.phase || "lobby";
   ms.classList.toggle("away", isTL());
   $("#hdrRight").textContent = state?.qKey && ph !== "lobby" && ph !== "final" ? `${isTL() ? "Kort" : "Fråga"} ${state.qIndex + 1} / ${state.total}` : `Kod ${code}`;
+  if (ph !== "question") hush();
   if (ph === "lobby") { destroyMedia(); return renderLobby(); }
   if (ph === "spin") { destroyMedia(); return renderSpin(); }
   if (ph === "question" && state.step === "cat") { destroyMedia(); return renderCatPick(); }
   if (ph === "media") return renderMedia();
-  if (ph === "question") return renderQuestion();
+  if (ph === "question") { renderQuestion(); readQuestion(); return; }
   if (ph === "reveal") return renderReveal();
   if (ph === "leaderboard") { destroyMedia(); return renderBoard(); }
   if (ph === "final") { destroyMedia(); return renderFinal(); }
@@ -455,6 +507,7 @@ function renderLobby() {
       <div class="muted" style="font-size:3vh"><b style="color:var(--text)">${ents.length} spelare</b> har gått med</div>
       <div class="names">${names}</div>
       ${state?.yt ? ytStepBox() : soundBox()}
+      ${state?.tts ? `<div class="ttsline">${!TTS ? "🗣 Den här webbläsaren kan inte läsa upp frågorna" : ttsPrimed ? "🗣 Frågorna läses upp" : "🗣 Tryck en gång på skärmen så kan frågorna läsas upp"}</div>` : ""}
       ${isTL() ? `<div class="muted" style="font-size:2.6vh;margin-top:3vh">⏳ Tidslinje – placera varje kort i rätt ordning efter årtal. Först till ${state.target} kort vinner!${state.tokens ? "<br>🪙 Alla börjar med 2 polletter. Gissa rätt låt = +1. Pollett används för att gissa på någon annans tur (🙋), hoppa över en låt, eller 3 st för att köpa ett kort." : ""}${state.extraTurn ? "<br>🔁 Känner du igen ljudet får du ett kort till!" : ""}</div>` : ""}
     </div></div>`;
   const b = $("#beepBtn"); if (b) b.onclick = beep;

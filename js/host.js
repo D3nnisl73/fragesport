@@ -19,6 +19,7 @@ function lobbyState() {
   const st = { phase: "lobby", total: total(), title: quiz.title };
   if (isTL()) { st.mode = "timeline"; st.target = quiz.target; st.variant = quiz.variant || "all"; st.tokens = !!quiz.tokens; st.extraTurn = !!quiz.extraTurn; }
   st.auto = !!quiz.auto;
+  st.tts = !!quiz.tts;
   if (quiz.night) st.night = { idx: quiz.night.idx, n: NIGHT.length, name: NIGHT[quiz.night.idx].name, next: NIGHT[quiz.night.idx + 1]?.name || null };
   const items = isTL() ? quiz.cards : quiz.questions;
   if (items.some(x => x?.media?.type === "youtube")) st.yt = true;
@@ -54,7 +55,8 @@ async function loadRound(idx, len) {
 // Nästa runda (eller en ny kväll): ladda kortleken och nollställ rundans poäng
 async function goRound(idx, newNight = false) {
   if (newNight && !confirm("Börja en ny spelkväll? Kvällspoängen nollställs.")) return;
-  try { await loadRound(idx, quiz.night.len); } catch (e) { return alert("Kunde inte hämta nästa spel: " + e.message); }
+  const tts = !!quiz.tts;
+  try { await loadRound(idx, quiz.night.len); quiz.tts = tts; } catch (e) { return alert("Kunde inte hämta nästa spel: " + e.message); }
   save();
   const upd = { answers: null, state: lobbyState(), "meta/title": quiz.title };
   sortedPlayers().forEach(p => {
@@ -181,8 +183,8 @@ document.querySelectorAll(".gcard").forEach(b => b.onclick = async () => {
     quiz = null; deckName = "Spelkväll";
     $("#setBox").classList.remove("hidden"); $("#loadInfo").innerHTML = "";
     ["modeRow", "optRow", "catRow", "timeRow", "qRow", "blitzRow"].forEach(id => $("#" + id).classList.add("hidden"));
-    $("#nightRow").classList.remove("hidden");
-    setSeg("nightLen", $("#nightLen").value || "short");
+    $("#nightRow").classList.remove("hidden"); $("#ttsRow").classList.remove("hidden");
+    setSeg("nightLen", $("#nightLen").value || "short"); setSeg("tts", $("#tts").value || "off");
     $("#createBtn").disabled = false;
     return $("#setBox").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
   }
@@ -196,6 +198,7 @@ const HELP = {
   tlVariant: { all: "Alla placerar på sin egen tidslinje samtidigt.", turn: "En spelare har turen – de andra kan trycka 🙋 Jag vill gissa." },
   optMode: { after: "Artist/låt visas först för den som placerat rätt – bonusfråga.", direct: "Alternativen visas samtidigt som man placerar kortet.", never: "Man gissar bara årtal." },
   nightLen: { short: "Frågesport 8 frågor, sedan först till 5 kort i Händelser, Ljud och Låtar. Cirka 45 minuter.", long: "Frågesport 15 frågor, sedan först till 8 kort i varje tidslinjespel. Cirka 1,5 timme." },
+  tts: { on: "TV:n läser upp frågan med svensk röst (Frågesport och Händelser). Tryck en gång på TV-skärmen i lobbyn.", off: "Ingen uppläsning." },
   blitz: { on: "De tre sista frågorna har kortare svarstid och ger dubbla poäng.", off: "Alla frågor ger vanliga poäng." },
   catMode: { random: "Ett hjul på TV:n slumpar kategori för varje kort.", player: "Tidslinje: förra spelaren väljer åt den som har turen (bara i En i taget). Frågesport: spelarna turas om att välja kategori åt alla.", off: "Alla kort blandas utan kategorier." }
 };
@@ -208,7 +211,7 @@ function setSeg(key, v) {
 document.querySelectorAll(".seg").forEach(b => b.onclick = () => setSeg(b.dataset.for, b.dataset.v));
 const LBL = { all: "Alla samtidigt", turn: "En i taget", after: "Bonusfråga efter rätt årtal", direct: "Alternativ direkt", never: "Bara årtal", random: "Hjulet", player: "Förra spelaren väljer", off: "Utan kategorier" };
 function summary() {
-  if (nightMode) { $("#setTitle").textContent = "Inställningar för Spelkväll"; $("#sumTxt").textContent = `${$("#nightLen").value === "long" ? "Lång" : "Kort"} kväll · Frågesport → Händelser → Ljud → Låtar`; return; }
+  if (nightMode) { $("#setTitle").textContent = "Inställningar för Spelkväll"; $("#sumTxt").textContent = `${$("#nightLen").value === "long" ? "Lång" : "Kort"} kväll · Frågesport → Händelser → Ljud → Låtar${$("#tts").value === "on" ? " · Uppläsning" : ""}`; return; }
   if (!quiz) { $("#sumTxt").textContent = ""; $("#setTitle").textContent = "Inställningar"; return; }
   $("#setTitle").textContent = `Inställningar för ${deckName || quiz.title}`;
   const p = [];
@@ -219,6 +222,7 @@ function summary() {
     p.push(`${tlTime} s`, `först till ${quiz.target}`);
   } else {
     p.push(`${$("#qCount").value} frågor`);
+    if ($("#tts").value === "on") p.push("Uppläsning");
     if ($("#blitz").value === "on") p.push("Blixtfinal");
     if (!$("#catRow").classList.contains("hidden")) p.push(LBL[$("#catMode").value]);
   }
@@ -236,6 +240,7 @@ function tlOpts() {
   $("#optRow").classList.toggle("hidden", !hasOpts);
   $("#qRow").classList.toggle("hidden", tl);
   $("#blitzRow").classList.toggle("hidden", tl);
+  $("#ttsRow").classList.remove("hidden"); setSeg("tts", $("#tts").value || "off");
   if (!tl) setSeg("blitz", $("#blitz").value || "on");
   setSeg("tlVariant", $("#tlVariant").value || "all");
   setSeg("catMode", $("#catMode").value || "random");
@@ -294,6 +299,7 @@ $("#createBtn").onclick = async () => {
         quiz.night = null;
       }
       quiz.auto = false;                               // programledaren är borttagen
+      quiz.tts = $("#tts")?.value === "on";
       await set(ref(db, `rooms/${code}/state`), lobbyState());
       save(); return openGame();
     }
@@ -462,12 +468,14 @@ function renderControls() {
   if (ph === "spin") c.append(btn("Fortsätt ▶", () => chooseCat(i, state.cat)));
   if (ph === "media") {
     c.append(btn("Visa svarsalternativ ▶", startAnswering), btn("Spela klippet igen ↺", replay, "ghost"));
+    if (isTL() && q?.media?.type === "youtube") c.append(btn("Hoppa över låten ⏭", skipCard, "ghost"));
   }
   if (ph === "question") {
     answers = {};
     ansUnsub = (onValue(ref(db, `rooms/${code}/answers/${state.qKey}`), s => { answers = s.val() || {}; renderPlayers(); checkAllAnswered(); }));
     c.append(state.step === "cat" ? btn("Slumpa kategori 🎲", reveal, "ghost") : btn("Visa svaret ▶", reveal));
     if (q && q.media && q.media.type !== "image") c.append(btn("Spela klippet igen ↺", replay, "ghost"));
+    if (isTL() && q?.media?.type === "youtube" && state.step !== "bonus") c.append(btn("Hoppa över låten ⏭", skipCard, "ghost"));
     tick = setInterval(() => {
       const left = state.startAt + state.duration * 1000 - serverNow();
       $("#phaseInfo").textContent = `${unit} ${i + 1} av ${total()}`;
@@ -508,7 +516,7 @@ async function goQ(i, cat = null) {
   const q = quiz.questions[i];
   // Blixtfinal: de tre sista frågorna har kortare tid och dubbla poäng
   const blitz = !!quiz.blitz && total() > 3 && i >= total() - 3;
-  const base = { qIndex: i, qKey: "q" + i, total: total(), question: publicQuestion(q), replay: 0, correct: null, counts: null, startAt: null, duration: blitz ? Math.max(8, Math.round(q.time * .6)) : q.time, auto: !!quiz.auto, blitz,
+  const base = { qIndex: i, qKey: "q" + i, total: total(), question: publicQuestion(q), replay: 0, correct: null, counts: null, startAt: null, duration: blitz ? Math.max(8, Math.round(q.time * .6)) : q.time, auto: !!quiz.auto, blitz, tts: !!quiz.tts,
     catLabel: cat, cats: null, step: null, chooser: null, chooserName: null };
   if (q.media && q.media.when === "before") {
     await set(ref(db, `rooms/${code}/state`), { ...base, phase: "media" });
@@ -592,7 +600,7 @@ function quizChooser() {
 }
 function tlBase(i) {
   return { mode: "timeline", variant: quiz.variant || "all", target: quiz.target, title: quiz.title, qIndex: i, total: total(), replay: 0,
-    tokens: !!quiz.tokens, extraTurn: !!quiz.extraTurn, winner: null, reveal: null, auto: false };
+    tokens: !!quiz.tokens, extraTurn: !!quiz.extraTurn, winner: null, reveal: null, auto: false, tts: !!quiz.tts };
 }
 async function goCategory(i) {
   clearTimeout(autoTimer);
@@ -655,6 +663,16 @@ async function goCard(i, o = {}) {
     upd.state = { ...base, phase: "question", startAt: serverTimestamp() };
     await update(ref(db, `rooms/${code}`), upd);
   }
+}
+// Låten går inte att spela: lägg kortet åt sidan utan poäng och ta nästa (samma spelare har kvar turen)
+async function skipCard() {
+  if (!confirm("Hoppa över den här låten? Ingen får poäng för den.")) return;
+  clearTimeout(autoTimer);
+  const i = state.qIndex;
+  quiz.keepActive = isTurn(); save();
+  await update(ref(db, `rooms/${code}`), { [`answers/q${i}`]: null });
+  if (i + 1 >= total()) return finish();
+  return goQuestion(i + 1);
 }
 async function revealCard() {
   const i = state.qIndex, c = itemAt(i), key = "q" + i, Y = c.year;
