@@ -2,7 +2,11 @@ import { db, ref, onValue, signIn, serverNow, $, esc, roomFromUrl, joinUrl, qrSv
 const gen = n => /[sxz]$/i.test(n || "") ? (n || "") : (n || "") + "s";   // genitiv: Dennis tur, Annas tur
 
 const main = $("#main");
-let code = roomFromUrl(), state = null, players = {}, answered = 0, tick = null, ansUnsub = null;
+let code = roomFromUrl(), state = null, players = {}, answered = 0, ansIds = new Set(), tick = null, ansUnsub = null;
+// Varje spelare får en fast färg utifrån sitt id, samma på TV:n, värdsidan och mobilen
+const PCOL = ["#f5b301", "#22d3ee", "#f472b6", "#4ade80", "#a78bfa", "#fb923c", "#60a5fa", "#f87171"];
+const pcol = id => players?.[id]?.c != null ? PCOL[players[id].c % PCOL.length] : (() => { let h = 2166136261; for (const c of String(id || "")) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return PCOL[((h >>> 0) >>> 7) % PCOL.length]; })();
+const av = (id, name, cls = "pav") => `<i class="${cls}" style="--pc:${pcol(id)}">${esc((name || "?").trim().slice(0, 1).toUpperCase())}</i>`;
 let media = { key: null, el: null, yt: null, av: null, replayAtQ: 0 };
 
 // ---------- Ljudspärr (webbläsare kräver ett klick för ljud) ----------
@@ -76,8 +80,8 @@ document.addEventListener("pointerdown", unlockSound, true);
 document.addEventListener("keydown", unlockSound, true);
 probeSound();
 function soundBox() {
-  if (soundOk === false) return `<div class="soundwarn">🔇 <b>Ljudet är avstängt</b> i den här webbläsaren.<br>Klicka en gång var som helst på TV-bilden (eller tryck OK på fjärrkontrollen) innan ni börjar.</div>`;
-  if (soundOk === true) return `<div class="muted" style="font-size:2.4vh;margin-top:2vh">🔊 Ljudet är på · <button class="ghost" id="beepBtn" style="font-size:2vh;padding:.6vh 1.6vh">Testa ljudet</button></div>`;
+  if (soundOk === false) return `<div class="soundwarn">🔈 <b>Slå på ljudet</b> – tryck en gång var som helst på TV-bilden (eller OK på fjärrkontrollen).</div>`;
+  if (soundOk === true) return `<div class="soundon">🔊 Ljudet är på <button class="ghost" id="beepBtn" style="font-size:2vh;padding:.6vh 1.6vh">Testa ljudet</button></div>`;
   return "";
 }
 
@@ -312,6 +316,62 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .wheelptr { position: absolute; left: 50%; top: -3vh; transform: translateX(-50%); font-size: 7vh; z-index: 2; filter: drop-shadow(0 .4vh .6vh #000); }
 .catpick { display: grid; grid-template-columns: 1fr 1fr; gap: 2vh; max-width: 120vh; margin: 4vh auto 0; }
 .catpick div { padding: 5vh 2vh; border-radius: 2vh; font-size: 4.5vh; font-weight: 900; text-align: center; }
+.tv header { font-size: 3vh; }
+.soundwarn { background: rgba(124,92,255,.16); border: 2px solid #7c5cff; animation: none; }
+.soundon { display: inline-flex; align-items: center; gap: 1.6vh; margin-top: 3vh; padding: 1.2vh 2.4vh; border-radius: 99vh; background: rgba(34,197,94,.14); border: 1px solid rgba(34,197,94,.5); font-size: 2.6vh; }
+.pav { display: inline-grid; place-items: center; flex: none; width: 6vh; height: 6vh; border-radius: 50%; background: var(--pc); color: #0b0f1a; font-style: normal; font-weight: 900; font-size: 2.8vh; }
+.lobby2 { display: grid; grid-template-columns: auto 1fr; gap: 5vw; align-items: center; flex: 1; }
+.joinp { display: flex; flex-direction: column; align-items: center; gap: 1.2vh; padding: 3vh 3.5vh; border-radius: 3vh; background: rgba(20,26,42,.85); border: 1px solid var(--line); text-align: center; font-size: 2.8vh; }
+.joinp .qrbox { width: 34vh; height: 34vh; }
+.joinp .code { font-size: 11vh; }
+.who h1 { font-size: 7vh; margin: 0 0 1vh; }
+.who .names { gap: 1.6vh; }
+.who .names .pchip { display: inline-flex; align-items: center; gap: 1.4vh; padding: .8vh 2.8vh .8vh .8vh; border-radius: 99vh; background: rgba(20,26,42,.9); border: .3vh solid var(--pc); font-size: 3.4vh; font-weight: 800; animation: none; }
+.who .names .pchip.pop { animation: pop .45s cubic-bezier(.2,1.4,.4,1) both; }
+.who .names .pchip.wait { border: .3vh dashed #3a4566; color: var(--muted); font-weight: 600; padding: 1.6vh 2.8vh; font-size: 2.8vh; }
+#qv.nm #ms { display: none !important; }
+#qv.nm .qtext { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: 6.4vh; line-height: 1.15; }
+.opt { padding: 3.6vh; font-size: 4.2vh; border-radius: 2.4vh; box-shadow: 0 .8vh 0 rgba(0,0,0,.28); }
+.qrow { display: flex; align-items: center; gap: 3vh; margin: 2vh 0; }
+.qrow .ring { width: 15vh; height: 15vh; }
+.qrow .ring .n { font-size: 6.4vh; }
+.qrow .ansb { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 1vh; font-size: 2.6vh; color: var(--muted); }
+.qrow .ansb b { font-size: 6vh; color: var(--text); line-height: 1; }
+.avs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .8vh; max-width: 60vh; }
+.avs .pav { width: 4.6vh; height: 4.6vh; font-size: 2.2vh; transition: opacity .3s; }
+.rhead { text-align: center; font-size: 5.6vh; font-weight: 900; margin: 1vh 0 2vh; }
+.rhead b { color: var(--good); }
+.rv { display: flex; gap: 4vh; height: 44vh; }
+.rbars { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2.4vh; align-items: end; }
+.rbar { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 1vh; }
+.rbar b { font-size: 5vh; }
+.rbar .rb { width: 100%; min-height: 1.4vh; border-radius: 1.6vh 1.6vh .6vh .6vh; transform-origin: bottom; animation: grow .9s cubic-bezier(.2,.9,.3,1) both; opacity: .5; }
+.rbar.ok .rb { opacity: 1; box-shadow: 0 0 0 .5vh #fff; }
+.rbar span { font-size: 2.6vh; font-weight: 800; text-align: center; color: #c3cbe3; }
+.rbar.ok span { color: var(--good); }
+.gains { width: 52vh; display: flex; flex-direction: column; gap: 1vh; padding: 2.4vh; border-radius: 2.4vh; background: rgba(20,26,42,.9); border: 1px solid var(--line); overflow: hidden; }
+.gains .g { display: flex; align-items: center; gap: 1.6vh; font-size: 2.8vh; font-weight: 700; }
+.gains .g span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gains .g em { font-style: normal; font-weight: 900; color: var(--good); }
+.gains .g em.z { color: #6b7699; }
+.lbw { flex: 1; display: flex; gap: 5vh; align-items: flex-end; min-height: 0; }
+.pod { flex: 1; display: flex; justify-content: center; align-items: flex-end; gap: 2.4vh; }
+.pod .p { width: 26vh; display: flex; flex-direction: column; align-items: center; gap: 1.2vh; animation: rise .7s cubic-bezier(.2,.9,.3,1) both; }
+.pod .p .pav { width: 11vh; height: 11vh; font-size: 5vh; box-shadow: 0 0 0 .7vh rgba(255,255,255,.12); }
+.pod .p.first .pav { width: 14vh; height: 14vh; font-size: 6.4vh; }
+.pod .nm { font-size: 3.8vh; font-weight: 800; text-align: center; }
+.pod .sc { font-size: 3.2vh; font-weight: 800; color: #c3cbe3; }
+.pod .blk { width: 100%; border-radius: 2vh 2vh 0 0; display: flex; justify-content: center; padding-top: 1.6vh; box-sizing: border-box; font-size: 7vh; font-weight: 900; color: rgba(11,15,26,.7); }
+.rest { width: 64vh; display: flex; flex-direction: column; gap: 1.4vh; }
+.rest .r { display: flex; align-items: center; gap: 2vh; height: 9vh; padding: 0 2.4vh; border-radius: 2vh; background: rgba(20,26,42,.9); border: 1px solid var(--line); font-size: 3.2vh; font-weight: 700; }
+.rest .r .k { width: 4vh; color: var(--muted); font-weight: 900; }
+.rest .r .n2 { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv { font-size: 2.4vh; font-weight: 900; }
+.mv.up { color: var(--good); } .mv.dn { color: #f87171; } .mv.eq { color: #6b7699; }
+.climb { padding: 1.6vh 2.4vh; border-radius: 2vh; background: rgba(124,92,255,.16); border: 1px solid #7c5cff; font-size: 2.6vh; }
+@keyframes grow { from { transform: scaleY(.05); } }
+@keyframes rise { from { transform: translateY(5vh); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .who .names .pchip.pop, .rbar .rb, .pod .p { animation: none; } }
 .catchip { display: inline-block; padding: .6vh 2vh; border-radius: 99vh; background: var(--panel2); border: 1px solid var(--line); font-size: 2.8vh; margin-bottom: 1vh; }
 </style>`);
 function tlBoard() {
@@ -361,19 +421,24 @@ function render() {
   if (ph === "final") { destroyMedia(); return renderFinal(); }
 }
 
+const seenChip = new Set();   // bara nya spelare "poppar" in
 function renderLobby() {
   useQ(false);
   ytPlayer();                                     // skapa YouTube-spelaren redan i lobbyn
   const url = joinUrl(code);
-  const names = playerList().map(p => `<span>${esc(p.name)}</span>`).join("");
-  ov.innerHTML = `<div class="lobby">
-    <div class="qrbox">${qrSvg(url, 10)}</div>
-    <div>
-      <div class="muted" style="font-size:3vh">Skanna QR-koden eller gå till</div>
-      <div style="font-size:4.5vh;font-weight:800;margin:.5vh 0 2vh">${esc(url.replace(/^https?:\/\//, "").split("?")[0])}</div>
-      <div class="muted" style="font-size:3vh">och skriv koden</div>
+  const ents = Object.entries(players).filter(([, p]) => p && p.name);
+  const names = ents.map(([id, p]) => { const n = !seenChip.has(id); seenChip.add(id); return `<span class="pchip${n ? " pop" : ""}" style="--pc:${pcol(id)}">${av(id, p.name)}${esc(p.name)}</span>`; }).join("") + `<span class="pchip wait">Väntar på fler…</span>`;
+  ov.innerHTML = `<div class="lobby2">
+    <div class="joinp">
+      <div class="muted">Gå med på mobilen</div>
+      <div class="qrbox">${qrSvg(url, 10)}</div>
+      <div><span class="muted">Skanna eller gå till</span> <b>${esc(url.replace(/^https?:\/\//, "").split("?")[0])}</b></div>
+      <div class="muted">och skriv koden</div>
       <div class="code">${esc(code)}</div>
-      <div class="muted" style="font-size:2.6vh;margin-top:3vh">${playerList().length} spelare anslutna</div>
+    </div>
+    <div class="who">
+      <h1>Vilka spelar ikväll?</h1>
+      <div class="muted" style="font-size:3vh"><b style="color:var(--text)">${ents.length} spelare</b> har gått med</div>
       <div class="names">${names}</div>
       ${state?.yt ? ytStepBox() : soundBox()}
       ${isTL() ? `<div class="muted" style="font-size:2.6vh;margin-top:3vh">⏳ Tidslinje – placera varje kort i rätt ordning efter årtal. Först till ${state.target} kort vinner!${state.tokens ? "<br>🪙 Alla börjar med 2 polletter. Gissa rätt låt = +1. Pollett används för att gissa på någon annans tur (🙋), hoppa över en låt, eller 3 st för att köpa ett kort." : ""}${state.extraTurn ? "<br>🔁 Känner du igen ljudet får du ett kort till!" : ""}</div>` : ""}
@@ -426,6 +491,7 @@ function renderMedia() {
   useQ(true);
   const q = state.question, m = mediaFor(q);
   qt.textContent = q.text;
+  qv.classList.remove("nm");
   setMedia(m, true);
   qb.innerHTML = isTL()
     ? `<div class="qmeta" style="justify-content:center;margin-bottom:2vh">Lyssna noga – sedan placerar ni kortet på mobilen</div><div id="tlb">${tlBoard()}</div>`
@@ -446,21 +512,23 @@ let pausedFor = null;
 function renderQuestion() {
   useQ(true);
   const q = state.question, m = mediaFor(q);
-  qt.textContent = (state.catLabel ? state.catLabel + "  ·  " : "") + q.text;
-  setMedia(m, m && (m.when === "during" || m.type === "image" || media.key === mk()));
+  qt.innerHTML = (state.catLabel ? `<div class="catchip">${esc(state.catLabel)}</div>` : "") + `<div>${esc(q.text)}</div>`;
+  const showM = m && (m.when === "during" || m.type === "image" || media.key === mk());
+  qv.classList.toggle("nm", !isTL() && !showM);
+  setMedia(m, showM);
   // Klipp som visades före frågan pausas när svarstiden börjar (värden kan spela det igen)
   if (m && m.when === "before" && media.key === mk() && (state.replay || 0) === media.replayAtQ && pausedFor !== state.qKey) {
     pausedFor = state.qKey;
     try { media.yt?.pauseVideo(); } catch { /* */ }
     try { media.av?.pause(); } catch { /* */ }
   }
-  qb.innerHTML = `<div class="qmeta" style="margin:2vh 0">
+  qb.innerHTML = `<div class="qmeta qrow">
     <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" stroke="#2a3450" stroke-width="10" fill="none"/>
     <circle id="arc" cx="50" cy="50" r="44" stroke="url(#g)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="0"/>
     <defs><linearGradient id="g"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#7c5cff"/></linearGradient></defs></svg><div class="n" id="secs"></div></div>
-    <div style="text-align:right"><div style="font-size:5vh;font-weight:900;color:var(--text)" id="ansN">0</div><div>svar</div></div></div>` + (state.step === "bonus" ? bonusHtml(q) + `<div id="tlb">${tlBoard()}</div>` : isTurn() ? turnHtml() + `<div id="tlb">${tlBoard()}</div>` : isTL() ? `<div id="tlb">${tlBoard()}</div>` : optsHtml(q, false));
+    <div class="ansb"><div><b id="ansN">0</b> har svarat</div>${isTL() ? "" : `<div class="avs" id="avs"></div>`}</div></div>` + (state.step === "bonus" ? bonusHtml(q) + `<div id="tlb">${tlBoard()}</div>` : isTurn() ? turnHtml() + `<div id="tlb">${tlBoard()}</div>` : isTL() ? `<div id="tlb">${tlBoard()}</div>` : optsHtml(q, false));
   ansUnsub = onValue(ref(db, `rooms/${code}/answers/${state.qKey}`), s => {
-    answered = s.size;
+    answered = s.size; ansIds = new Set(Object.keys(s.val() || {}));
     if (isTurn()) { const v = Object.values(s.val() || {}); const b = $("#bidN"); if (b) b.textContent = v.filter(x => x && x.choice === -1).length; }
     updateCounts();
   });
@@ -495,12 +563,16 @@ function tlHint(q) {
 }
 function updateCounts() {
   const el = $("#ansN"); if (el) el.textContent = `${answered}/${playerList().length}`;
+  const a = $("#avs");
+  if (a) a.innerHTML = Object.entries(players).filter(([, p]) => p && p.name)
+    .map(([id, p]) => av(id, p.name).replace('style="', `style="opacity:${ansIds.has(id) ? 1 : .25};`)).join("");
 }
 
 function renderReveal() {
   useQ(true);
   const q = state.question, m = mediaFor(q);
   qt.textContent = q.text;
+  qv.classList.toggle("nm", !isTL() && !(m && media.key === mk() && media.el));
   if (m && media.key === mk() && media.el) { media.el.querySelectorAll(".cover").forEach(c => c.remove()); media.ytShow = true; placeYt(); }
   else destroyMedia();
   if (isTurn()) {
@@ -528,16 +600,30 @@ function renderReveal() {
     </div><div id="tlb">${tlBoard()}</div>`;
     return;
   }
-  qb.innerHTML = `<div class="qmeta" style="justify-content:center;margin:2vh 0">${state.answered ?? 0} av ${playerList().length} svarade</div>` + optsHtml(q, true);
+  const counts = state.counts || [], max = Math.max(1, ...counts);
+  const bars = q.options.map((o, i) => `<div class="rbar${i === state.correct ? " ok" : ""}"><b>${counts[i] ?? 0}</b>
+    <div class="rb" style="height:${Math.max(3, (counts[i] ?? 0) / max * 100)}%;background:${COLORS[i]}"></div>
+    <span>${SHAPES[i]} ${esc(o)}${i === state.correct ? " ✔" : ""}</span></div>`).join("");
+  const gains = [...(state.leaderboard || [])].sort((a, b) => (b.delta || 0) - (a.delta || 0)).slice(0, 7)
+    .map(r => `<div class="g">${av(r.id || r.name, r.name)}<span>${esc(r.name)}</span><em class="${r.delta ? "" : "z"}">${r.delta ? "+" + r.delta : "0"}</em></div>`).join("");
+  qb.innerHTML = `<div class="rhead">Rätt svar: <b>${esc(q.options[state.correct] ?? "")}</b></div>
+    <div class="rv"><div class="rbars">${bars}</div><div class="gains"><div class="muted" style="font-size:2.4vh;font-weight:700">Poäng den här frågan · ${state.answered ?? 0} av ${playerList().length} svarade</div>${gains}</div></div>`;
 }
 
 function renderBoard() {
   useQ(false);
   const lb = state.leaderboard || [];
-  ov.innerHTML = `<h1 style="text-align:center;font-size:6vh;margin-bottom:3vh">Topplista</h1><div class="board">${
-    lb.slice(0, 6).map(r => `<div class="item"><span class="pos">${r.rank}</span><span class="nm">${esc(r.name)}</span>
-      <span class="dl">${r.delta ? "+" + r.delta : ""}</span><span class="sc">${isTL() ? unitTxt(r) : r.score}</span></div>`).join("")
-  }</div>`;
+  const mv = r => r.prev == null ? "" : r.prev > r.rank ? `<span class="mv up">▲ ${r.prev - r.rank}</span>` : r.prev < r.rank ? `<span class="mv dn">▼ ${r.rank - r.prev}</span>` : `<span class="mv eq">–</span>`;
+  const sc = r => isTL() ? unitTxt(r) : r.score;
+  const H = ["24vh", "16vh", "11vh"], BC = ["#f5b301", "#c3cbe3", "#d08a4e"];
+  const pod = [1, 0, 2].map(k => lb[k] ? `<div class="p${k === 0 ? " first" : ""}" style="animation-delay:${[.35, .15, 0][k]}s">
+    ${av(lb[k].id || lb[k].name, lb[k].name)}<div class="nm">${esc(lb[k].name)}</div><div class="sc">${sc(lb[k])} ${mv(lb[k])}</div>
+    <div class="blk" style="height:${H[k]};background:${BC[k]}">${lb[k].rank}</div></div>` : "").join("");
+  const rest = lb.slice(3, 8).map(r => `<div class="r"><span class="k">${r.rank}</span>${av(r.id || r.name, r.name)}<span class="n2">${esc(r.name)}</span>${mv(r)}<b>${sc(r)}</b></div>`).join("");
+  const best = lb.filter(r => r.prev != null && r.prev > r.rank).sort((a, b) => (b.prev - b.rank) - (a.prev - a.rank))[0];
+  const climb = best ? `<div class="climb">📈 <b>${esc(best.name)}</b> klättrade ${best.prev - best.rank === 1 ? "en placering" : `${best.prev - best.rank} placeringar`}</div>` : "";
+  ov.innerHTML = `<h1 style="font-size:6.4vh;margin:0 0 2vh">Topplistan</h1>
+    <div class="lbw"><div class="pod">${pod}</div>${rest || climb ? `<div class="rest">${rest}${climb}</div>` : ""}</div>`;
 }
 
 function renderFinal() {
