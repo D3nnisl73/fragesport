@@ -4,7 +4,7 @@ const gen = n => /[sxz]$/i.test(n || "") ? (n || "") : (n || "") + "s";   // gen
 // ---------- Uppläsning (webbläsarens inbyggda svenska röst) ----------
 // iPad/iPhone kräver att rösten startas av ett tryck på sidan första gången: det görs i lobbyn.
 const TTS = "speechSynthesis" in window;
-let ttsVoice = null, ttsPrimed = false, spokenKey = null;
+let ttsVoice = null, ttsPrimed = false, spokenKey = null, ttsNote = "", leaderId = null;
 function pickTtsVoice() {
   const vs = TTS ? speechSynthesis.getVoices() : [];
   const sv = vs.filter(v => /^sv/i.test(v.lang));
@@ -21,7 +21,8 @@ function primeTts() {
   if (!TTS || ttsPrimed) return;
   ttsPrimed = true;
   try { if (!ttsVoice) pickTtsVoice(); speechSynthesis.resume(); speechSynthesis.speak(utter("hej", 0.01)); } catch { /* ignorera */ }
-  if (state?.phase === "lobby" && state.tts) setTimeout(render, 50);
+  audioCtx();
+  if (state?.phase === "lobby" && state.tts) { setTimeout(render, 50); greetAll(); }
 }
 let speakT = null;
 function speak(text) {
@@ -34,14 +35,85 @@ function speak(text) {
     speakT = setTimeout(() => { try { if (!ttsVoice) pickTtsVoice(); speechSynthesis.resume(); speechSynthesis.speak(utter(text)); } catch { /* ignorera */ } }, busy ? 250 : 0);
   } catch { /* ignorera */ }
 }
+// Välkomstjingel (spelas med webbläsarens ljudmotor, ingen fil behövs)
+let jctx = null;
+function audioCtx() {
+  try { jctx = jctx || new (window.AudioContext || window.webkitAudioContext)(); jctx.resume(); } catch { /* ignorera */ }
+  return jctx;
+}
+function jingle() {
+  const c = audioCtx(); if (!c) return;
+  const t0 = c.currentTime + 0.05;
+  [[523.25, 0], [659.25, .14], [783.99, .28], [1046.5, .42], [783.99, .62], [1046.5, .76]].forEach(([f, d], k) => {
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = k > 3 ? "sine" : "triangle"; o.frequency.value = f;
+    const len = k === 5 ? .6 : .22;
+    g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.22, t0 + d + .02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + len);
+    o.connect(g).connect(c.destination); o.start(t0 + d); o.stop(t0 + d + len + .05);
+  });
+}
+// Roliga välkomstfraser ({n} = namnet). Slumpas, och samma fras kommer inte två gånger i rad.
+const ONE = [
+  "Välkommen {n}! Nu blir det tuffare för alla andra.",
+  "Där kom {n}! Hoppas du har pluggat.",
+  "{n} är på plats. Lycka till, du kommer att behöva det!",
+  "Varmt välkommen {n}. Det är bara på skoj. Nästan.",
+  "Ett stort välkommen till {n}! Ryktet säger att du är svår att slå.",
+  "{n} har anslutit. Nu börjar det likna något!",
+  "Välkommen {n}! Ta en tugga pepparkaka och håll i dig.",
+  "Applåder för {n}! Kvällens mörka häst, kanske?",
+  "Hej {n}! Snabba fingrar vinner, kom ihåg det."
+];
+const MANY = [
+  "Välkomna {n}! Nu blir det trångt i toppen.",
+  "Där kom {n}! Fler som vill förlora?",
+  "Hej och välkomna {n}. Det här kommer att bli jämnt!"
+];
+let lastLine = "";
+function pickLine(list, n) {
+  let l; do { l = list[Math.floor(Math.random() * list.length)]; } while (list.length > 1 && l === lastLine);
+  lastLine = l;
+  return l.replace("{n}", n);
+}
+function welcomeAll(n) {
+  const lead = leaderId && players[leaderId]?.name;
+  return `Välkomna till kvällens spel! Ikväll spelar ${andList(n)}.` +
+    (lead ? ` Kvällens spelledare är ${lead}, så var snälla mot ${lead}.` : "") +
+    (n.length > 1 ? " Må den snabbaste vinna!" : " Fler får gärna ansluta!");
+}
+// Hälsar spelarna välkomna med jingel och namn (bara i lobbyn och när uppläsning är på)
+const welcomed = new Set();
+let greetQ = [], greetT = null;
+function greet(names, all = false) {
+  if (!TTS || !state?.tts || !ttsPrimed || !names.length) return;
+  greetQ.push(...names);
+  clearTimeout(greetT);
+  greetT = setTimeout(() => {              // samla ihop spelare som går med nästan samtidigt
+    const n = greetQ; greetQ = [];
+    jingle();
+    const txt = all ? welcomeAll(n) : n.length === 1 ? pickLine(ONE, n[0]) : pickLine(MANY, andList(n));
+    setTimeout(() => { try { speechSynthesis.resume(); speechSynthesis.speak(utter(txt)); } catch { /* ignorera */ } }, 1300);
+  }, all ? 0 : 700);
+}
+function greetAll() {
+  const ents = Object.entries(players).filter(([, p]) => p && p.name);
+  ents.forEach(([id]) => welcomed.add(id));
+  greet(ents.map(([, p]) => p.name), true);
+}
 function testVoice() {
   if (!TTS) return;
   ttsPrimed = true;
+  audioCtx();
+  try { new Audio(SILENT).play().catch(() => {}); } catch { /* ignorera */ }
   try { if (!ttsVoice) pickTtsVoice(); speechSynthesis.cancel(); speechSynthesis.resume(); speechSynthesis.speak(utter("Hej! Så här låter frågorna i kväll.")); } catch { /* ignorera */ }
-  const i = document.getElementById("ttsInfo");
-  if (i) i.textContent = ttsVoice ? `Röst: ${ttsVoice.name}` : `Ingen svensk röst hittades (${speechSynthesis.getVoices().length} röster totalt)`;
+  if (state?.phase === "lobby" && Object.values(players).some(p => p?.name)) setTimeout(greetAll, 2500);
+  ttsNote = ttsVoice ? `Röst: ${ttsVoice.name}` : `Ingen svensk röst hittades (${speechSynthesis.getVoices().length} röster totalt)`;
+  Object.keys(players).forEach(id => welcomed.add(id));   // hälsas samlat strax efter testmeningen
+  setSound(true);
+  const i = document.getElementById("ttsInfo"); if (i) i.textContent = ttsNote;
 }
 function hush() { clearTimeout(speakT); if (TTS && (speechSynthesis.speaking || speechSynthesis.pending)) try { speechSynthesis.cancel(); } catch { /* ignorera */ } }
+const andList = a => a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " och " + a[a.length - 1];
 const orList = a => a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " eller " + a[a.length - 1];
 function readQuestion() {
   if (!state?.tts || !state.question || state.step) return;
@@ -331,6 +403,7 @@ function replayMedia() {
     if (!s.exists()) { destroyMedia(); useQ(false); ov.innerHTML = `<div class="center"><div class="huge">🏁</div><div class="big">Spelet ${esc(code)} finns inte (längre).</div></div>`; return; }
     $("#title").textContent = "· " + (s.val().title || "");
   });
+  onValue(ref(db, `rooms/${code}/leader`), s => { leaderId = s.val(); });
   onValue(ref(db, `rooms/${code}/players`), s => { players = s.val() || {}; if (!state || state.phase === "lobby") render(); else { updateCounts(); refreshBoard(); } });
   let lastReplay = 0;
   onValue(ref(db, `rooms/${code}/state`), s => {
@@ -510,6 +583,8 @@ function renderLobby() {
   ytPlayer();                                     // skapa YouTube-spelaren redan i lobbyn
   const url = joinUrl(code);
   const ents = Object.entries(players).filter(([, p]) => p && p.name);
+  const fresh = ents.filter(([id]) => !welcomed.has(id));
+  if (ttsPrimed && state?.tts) { fresh.forEach(([id]) => welcomed.add(id)); greet(fresh.map(([, p]) => p.name)); }
   const names = ents.map(([id, p]) => { const n = !seenChip.has(id); seenChip.add(id); return `<span class="pchip${n ? " pop" : ""}" style="--pc:${pcol(id)}">${av(id, p.name)}${esc(p.name)}</span>`; }).join("") + `<span class="pchip wait">Väntar på fler…</span>`;
   ov.innerHTML = `<div class="lobby2">
     <div class="joinp">
@@ -525,7 +600,7 @@ function renderLobby() {
       <div class="muted" style="font-size:3vh"><b style="color:var(--text)">${ents.length} spelare</b> har gått med</div>
       <div class="names">${names}</div>
       ${state?.yt ? ytStepBox() : soundBox()}
-      ${state?.tts ? `<div class="ttsline">${!TTS ? "🗣 Den här webbläsaren kan inte läsa upp frågorna" : `<button id="ttsBtn" class="ghost">🗣 Testa rösten</button> <span id="ttsInfo">${ttsPrimed ? "Frågorna läses upp" : "Tryck här så kan frågorna läsas upp"}</span>`}</div>` : ""}
+      ${state?.tts ? `<div class="ttsline">${!TTS ? "🗣 Den här webbläsaren kan inte läsa upp frågorna" : `<button id="ttsBtn" class="ghost">🗣 Testa rösten</button> <span id="ttsInfo">${ttsNote || (ttsPrimed ? "Frågorna läses upp" : "Tryck här så kan frågorna läsas upp")}</span>`}</div>` : ""}
       ${isTL() ? `<div class="muted" style="font-size:2.6vh;margin-top:3vh">⏳ Tidslinje – placera varje kort i rätt ordning efter årtal. Först till ${state.target} kort vinner!${state.tokens ? "<br>🪙 Alla börjar med 2 polletter. Gissa rätt låt = +1. Pollett används för att gissa på någon annans tur (🙋), hoppa över en låt, eller 3 st för att köpa ett kort." : ""}${state.extraTurn ? "<br>🔁 Känner du igen ljudet får du ett kort till!" : ""}</div>` : ""}
     </div></div>`;
   const b = $("#beepBtn"); if (b) b.onclick = beep;

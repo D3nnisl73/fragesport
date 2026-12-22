@@ -198,7 +198,7 @@ const HELP = {
   tlVariant: { all: "Alla placerar på sin egen tidslinje samtidigt.", turn: "En spelare har turen – de andra kan trycka 🙋 Jag vill gissa." },
   optMode: { after: "Artist/låt visas först för den som placerat rätt – bonusfråga.", direct: "Alternativen visas samtidigt som man placerar kortet.", never: "Man gissar bara årtal." },
   nightLen: { short: "Frågesport 8 frågor, sedan först till 5 kort i Händelser, Ljud och Låtar. Cirka 45 minuter.", long: "Frågesport 15 frågor, sedan först till 8 kort i varje tidslinjespel. Cirka 1,5 timme." },
-  tts: { on: "TV:n läser upp frågan med svensk röst (Frågesport och Händelser). Tryck en gång på TV-skärmen i lobbyn.", off: "Ingen uppläsning." },
+  tts: { on: "TV:n hälsar spelarna välkomna och läser upp frågorna (Frågesport och Händelser). Tryck på Testa rösten på TV:n i lobbyn.", off: "Ingen uppläsning." },
   blitz: { on: "De tre sista frågorna har kortare svarstid och ger dubbla poäng.", off: "Alla frågor ger vanliga poäng." },
   catMode: { random: "Ett hjul på TV:n slumpar kategori för varje kort.", player: "Tidslinje: förra spelaren väljer åt den som har turen (bara i En i taget). Frågesport: spelarna turas om att välja kategori åt alla.", off: "Alla kort blandas utan kategorier." }
 };
