@@ -1,0 +1,99 @@
+=====BYT: js/tv.js 2765bf5ade79=====
+@@@GAMMALT
+  const b = $("#beepBtn"); if (b) b.onclick = beep;
+  if (state?.yt) { ytPlayer().then(() => { cueTest(); placeYt(); }); placeYt(); }
+@@@NYTT
+  const b = $("#beepBtn"); if (b) b.onclick = beep;
+  const tb = $("#ttsBtn"); if (tb) tb.onclick = testVoice;
+  if (state?.yt) { ytPlayer().then(() => { cueTest(); placeYt(); }); placeYt(); }
+@@@SLUT
+@@@GAMMALT
+      ${state?.tts ? `<div class="ttsline">${!TTS ? "🗣 Den här webbläsaren kan inte läsa upp frågorna" : ttsPrimed ? "🗣 Frågorna läses upp" : "🗣 Tryck en gång på skärmen så kan frågorna läsas upp"}</div>` : ""}
+@@@NYTT
+      ${state?.tts ? `<div class="ttsline">${!TTS ? "🗣 Den här webbläsaren kan inte läsa upp frågorna" : `<button id="ttsBtn" class="ghost">🗣 Testa rösten</button> <span id="ttsInfo">${ttsPrimed ? "Frågorna läses upp" : "Tryck här så kan frågorna läsas upp"}</span>`}</div>` : ""}
+@@@SLUT
+@@@GAMMALT
+  useQ(false);
+  ytPlayer();                                     // skapa YouTube-spelaren redan i lobbyn
+@@@NYTT
+  useQ(false);
+  spokenKey = null;
+  ytPlayer();                                     // skapa YouTube-spelaren redan i lobbyn
+@@@SLUT
+@@@GAMMALT
+.ttsline { margin-top: 1.6vh; font-size: 2.6vh; color: var(--muted); }
+@@@NYTT
+.ttsline { margin-top: 1.6vh; font-size: 2.6vh; color: var(--muted); display: flex; align-items: center; gap: 1.6vh; flex-wrap: wrap; }
+.ttsline button { font-size: 2.4vh; padding: .8vh 2vh; }
+@@@SLUT
+@@@GAMMALT
+function unlockSound(e) {
+  primeTts();
+@@@NYTT
+function unlockSound(e) {
+  if (e?.target?.id === "ttsBtn") return;
+  primeTts();
+@@@SLUT
+@@@GAMMALT
+  const k = `${state.qKey}:${state.startAt}`;
+@@@NYTT
+  const k = `${state.qKey}:${state.replay || 0}`;
+@@@SLUT
+@@@GAMMALT
+function hush() { if (TTS) try { speechSynthesis.cancel(); } catch { /* ignorera */ } }
+@@@NYTT
+function testVoice() {
+  if (!TTS) return;
+  ttsPrimed = true;
+  try { if (!ttsVoice) pickTtsVoice(); speechSynthesis.cancel(); speechSynthesis.resume(); speechSynthesis.speak(utter("Hej! Så här låter frågorna i kväll.")); } catch { /* ignorera */ }
+  const i = document.getElementById("ttsInfo");
+  if (i) i.textContent = ttsVoice ? `Röst: ${ttsVoice.name}` : `Ingen svensk röst hittades (${speechSynthesis.getVoices().length} röster totalt)`;
+}
+function hush() { clearTimeout(speakT); if (TTS && (speechSynthesis.speaking || speechSynthesis.pending)) try { speechSynthesis.cancel(); } catch { /* ignorera */ } }
+@@@SLUT
+@@@GAMMALT
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "sv-SE"; if (ttsVoice) u.voice = ttsVoice; u.rate = 1; u.pitch = 1;
+    speechSynthesis.speak(u);
+@@@NYTT
+    clearTimeout(speakT);
+    // Safari tappar ofta en mening som startas direkt efter cancel(): vänta en kort stund
+    const busy = speechSynthesis.speaking || speechSynthesis.pending;
+    if (busy) speechSynthesis.cancel();
+    speakT = setTimeout(() => { try { if (!ttsVoice) pickTtsVoice(); speechSynthesis.resume(); speechSynthesis.speak(utter(text)); } catch { /* ignorera */ } }, busy ? 250 : 0);
+@@@SLUT
+@@@GAMMALT
+}
+function speak(text) {
+@@@NYTT
+}
+let speakT = null;
+function speak(text) {
+@@@SLUT
+@@@GAMMALT
+  try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch { /* ignorera */ }
+  if (state?.phase === "lobby" && state.tts) render();
+@@@NYTT
+  try { if (!ttsVoice) pickTtsVoice(); speechSynthesis.resume(); speechSynthesis.speak(utter("hej", 0.01)); } catch { /* ignorera */ }
+  if (state?.phase === "lobby" && state.tts) setTimeout(render, 50);
+@@@SLUT
+@@@GAMMALT
+if (TTS) { pickTtsVoice(); speechSynthesis.onvoiceschanged = pickTtsVoice; }
+function primeTts() {
+@@@NYTT
+if (TTS) { pickTtsVoice(); speechSynthesis.onvoiceschanged = pickTtsVoice; }
+function utter(text, vol = 1) {
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "sv-SE"; if (ttsVoice) u.voice = ttsVoice; u.rate = 1; u.pitch = 1; u.volume = vol;
+  return u;
+}
+// Måste köras direkt i ett tryck: ett riktigt (tyst) ord låser upp rösten på iPad/iPhone
+function primeTts() {
+@@@SLUT
+=====BYT: tv.html 04279c1c9b23=====
+@@@GAMMALT
+<script type="module" src="js/tv.js?v=22"></script>
+@@@NYTT
+<script type="module" src="js/tv.js?v=23"></script>
+@@@SLUT
