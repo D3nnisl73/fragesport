@@ -201,7 +201,7 @@ document.querySelectorAll(".gcard").forEach(b => b.onclick = async () => {
   if (nightMode) {
     quiz = null; deckName = "Spelkväll";
     $("#setBox").classList.remove("hidden"); $("#loadInfo").innerHTML = "";
-    ["modeRow", "optRow", "catRow", "timeRow", "qRow", "blitzRow"].forEach(id => $("#" + id).classList.add("hidden"));
+    ["modeRow", "optRow", "catRow", "timeRow", "qRow", "blitzRow", "tokRow"].forEach(id => $("#" + id).classList.add("hidden"));
     $("#nightRow").classList.remove("hidden"); $("#ttsRow").classList.remove("hidden");
     setSeg("nightLen", $("#nightLen").value || "short"); setSeg("tts", $("#tts").value || "off");
     $("#createBtn").disabled = false;
@@ -218,6 +218,7 @@ const HELP = {
   optMode: { after: "Artist/låt visas först för den som placerat rätt – bonusfråga.", direct: "Alternativen visas samtidigt som man placerar kortet.", never: "Man gissar bara årtal." },
   nightLen: { short: "Frågesport 8 frågor, sedan först till 5 kort i Händelser, Ljud och Låtar. Cirka 45 minuter.", long: "Frågesport 15 frågor, sedan först till 8 kort i varje tidslinjespel. Cirka 1,5 timme." },
   tts: { on: "TV:n hälsar spelarna välkomna och läser upp frågorna (Frågesport och Händelser). Tryck på Testa rösten på TV:n i lobbyn.", off: "Ingen uppläsning." },
+  tokens: { on: "Alla börjar med 2 polletter. Gissa rätt på bonusfrågan = +1. En pollett: hoppa över ett kort eller gissa på någon annans tur. Tre polletter: köp kortet direkt.", off: "Inga polletter. Rätt bonusgissning ger en stjärna ⭐." },
   blitz: { on: "De tre sista frågorna har kortare svarstid och ger dubbla poäng.", off: "Alla frågor ger vanliga poäng." },
   catMode: { random: "Ett hjul på TV:n slumpar kategori för varje kort.", player: "Tidslinje: förra spelaren väljer åt den som har turen (bara i En i taget). Frågesport: spelarna turas om att välja kategori åt alla.", off: "Alla kort blandas utan kategorier." }
 };
@@ -238,6 +239,7 @@ function summary() {
     p.push(LBL[$("#tlVariant").value]);
     if (!$("#optRow").classList.contains("hidden")) p.push(LBL[$("#optMode").value]);
     if (!$("#catRow").classList.contains("hidden")) p.push(LBL[$("#catMode").value]);
+    if ($("#tokens").value === "on") p.push("Polletter");
     p.push(`${tlTime} s`, `först till ${quiz.target}`);
   } else {
     p.push(`${$("#qCount").value} frågor`);
@@ -259,6 +261,8 @@ function tlOpts() {
   $("#optRow").classList.toggle("hidden", !hasOpts);
   $("#qRow").classList.toggle("hidden", tl);
   $("#blitzRow").classList.toggle("hidden", tl);
+  $("#tokRow").classList.toggle("hidden", !tl);
+  if (tl) setSeg("tokens", quiz.tokens ? "on" : "off");     // förvalt enligt spelet, kan ändras
   $("#ttsRow").classList.remove("hidden"); setSeg("tts", $("#tts").value || "off");
   if (!tl) setSeg("blitz", $("#blitz").value || "on");
   setSeg("tlVariant", $("#tlVariant").value || "all");
@@ -298,6 +302,7 @@ $("#createBtn").onclick = async () => {
       else if (isTL()) {
         quiz.order = shuffle(quiz.cards.map((_, k) => k));
         quiz.variant = $("#tlVariant")?.value === "turn" ? "turn" : "all";
+        quiz.tokens = $("#tokens")?.value === "on";
         quiz.turnOrder = []; quiz.turnPos = -1; quiz.lastStealer = null; quiz.keepActive = false;
         if (tlTime) quiz.time = tlTime;
         const cm = $("#catMode")?.value || "random";

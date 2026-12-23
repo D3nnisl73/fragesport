@@ -180,6 +180,11 @@ body { background: linear-gradient(rgba(6,9,18,.62), rgba(6,9,18,.8)), url("img/
           <div class="segs"><button class="seg" data-for="blitz" data-v="on">På</button><button class="seg" data-for="blitz" data-v="off">Av</button></div>
           <div class="ohelp" data-help="blitz"></div>
         </div>
+        <div id="tokRow" class="hopt hidden">
+          <div class="olbl">Polletter 🪙</div>
+          <div class="segs"><button class="seg" data-for="tokens" data-v="on">På</button><button class="seg" data-for="tokens" data-v="off">Av</button></div>
+          <div class="ohelp" data-help="tokens"></div>
+        </div>
         <div id="ttsRow" class="hopt hidden">
           <div class="olbl">Uppläsning</div>
           <div class="segs"><button class="seg" data-for="tts" data-v="on">Läs upp frågorna</button><button class="seg" data-for="tts" data-v="off">Av</button></div>
@@ -191,7 +196,7 @@ body { background: linear-gradient(rgba(6,9,18,.62), rgba(6,9,18,.8)), url("img/
           <div class="ohelp" id="qHelp">Frågorna slumpas.</div>
         </div>
       </div>
-      <input type="hidden" id="tlVariant" value="all"><input type="hidden" id="optMode" value="after"><input type="hidden" id="catMode" value="random"><input type="hidden" id="qCount" value="15"><input type="hidden" id="blitz" value="on"><input type="hidden" id="nightLen" value="short"><input type="hidden" id="tts" value="off">
+      <input type="hidden" id="tlVariant" value="all"><input type="hidden" id="optMode" value="after"><input type="hidden" id="catMode" value="random"><input type="hidden" id="qCount" value="15"><input type="hidden" id="blitz" value="on"><input type="hidden" id="nightLen" value="short"><input type="hidden" id="tts" value="off"><input type="hidden" id="tokens" value="off">
       <div class="setfoot">
         <span class="muted small" id="pickHint"></span>
         <button id="createBtn" class="go" disabled>Skapa spelrum ➜</button>
@@ -276,6 +281,6 @@ body { background: linear-gradient(rgba(6,9,18,.62), rgba(6,9,18,.8)), url("img/
     </div>
   </section>
 </div>
-<script type="module" src="js/host.js?v=24"></script>
+<script type="module" src="js/host.js?v=25"></script>
 </body>
 </html>
