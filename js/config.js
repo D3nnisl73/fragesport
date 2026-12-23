@@ -11,6 +11,6 @@ export const firebaseConfig = {
 // Adressen som spelarna ansluter till (visas som QR-kod på TV:n)
 export const PUBLIC_URL = "https://quiz.lodh.se/";
 
-// Molnrösten (OpenAI) går via en egen Cloudflare Worker, se tts-worker/README.md.
+// Molnrösten (Microsoft Azure) går via en egen Cloudflare Worker, se tts-worker/README.md.
 // Tom = webbläsarens inbyggda röst.
-export const TTS_URL = "";
+export const TTS_URL = "https://fragesport-rost.dennis-lodh.workers.dev";

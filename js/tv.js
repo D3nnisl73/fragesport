@@ -1,5 +1,5 @@
 import { db, ref, onValue, signIn, serverNow, $, esc, roomFromUrl, joinUrl, qrSvg, COLORS, SHAPES } from "./common.js";
-import { TTS_URL } from "./config.js";
+import { TTS_URL } from "./config.js?v=2";
 const gen = n => /[sxz]$/i.test(n || "") ? (n || "") : (n || "") + "s";   // genitiv: Dennis tur, Annas tur
 
 // ---------- Uppläsning ----------
