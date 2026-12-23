@@ -1,16 +1,33 @@
 import { db, ref, onValue, signIn, serverNow, $, esc, roomFromUrl, joinUrl, qrSvg, COLORS, SHAPES } from "./common.js";
+import { TTS_URL } from "./config.js";
 const gen = n => /[sxz]$/i.test(n || "") ? (n || "") : (n || "") + "s";   // genitiv: Dennis tur, Annas tur
 
-// ---------- Uppläsning (webbläsarens inbyggda svenska röst) ----------
-// iPad/iPhone kräver att rösten startas av ett tryck på sidan första gången: det görs i lobbyn.
-const TTS = "speechSynthesis" in window;
+// ---------- Uppläsning ----------
+// Molnrösten (Microsoft Azure via egen Cloudflare Worker, se tts-worker/) används om TTS_URL är satt.
+// Annars, eller om molnet inte svarar, används webbläsarens inbyggda svenska röst.
+// iPad/iPhone kräver att ljudet startas av ett tryck på sidan första gången: det görs i lobbyn.
+const CLOUD = (TTS_URL || "").replace(/\/$/, "");
+const CLOUD_VOICES = { sofie: "Sofie", mattias: "Mattias", hillevi: "Hillevi" };
+const cloudVoice = (() => { const v = (new URLSearchParams(location.search).get("rost") || "sofie").toLowerCase(); return CLOUD_VOICES[v] ? v : "sofie"; })();
+let cloudOk = !!CLOUD && new URLSearchParams(location.search).get("rost") !== "system", cloudFails = 0, cloudEl = null;
+function cloudAudio() { if (!cloudEl) { cloudEl = new Audio(); cloudEl.preload = "auto"; } return cloudEl; }
+function cloudSpeak(text, fallback) {
+  const a = cloudAudio();
+  let failed = false;
+  const fail = () => { if (failed) return; failed = true; if (++cloudFails >= 2) { cloudOk = false; ttsNote = "Molnrösten svarar inte, använder iPadens röst"; } fallback(); };
+  a.onerror = fail;
+  a.onended = null;
+  a.src = `${CLOUD}/tts?v=${cloudVoice}&t=${encodeURIComponent(text)}`;
+  const p = a.play(); if (p) p.then(() => { cloudFails = 0; }).catch(fail);
+}
+const TTS = "speechSynthesis" in window || !!CLOUD;
 let ttsVoice = null, ttsPrimed = false, spokenKey = null, ttsNote = "", leaderId = null;
 function pickTtsVoice() {
   const vs = TTS ? speechSynthesis.getVoices() : [];
   const sv = vs.filter(v => /^sv/i.test(v.lang));
   ttsVoice = sv.find(v => /alva|klara|premium|enhanced|natural/i.test(v.name)) || sv[0] || null;
 }
-if (TTS) { pickTtsVoice(); speechSynthesis.onvoiceschanged = pickTtsVoice; }
+if ("speechSynthesis" in window) { pickTtsVoice(); speechSynthesis.onvoiceschanged = pickTtsVoice; }
 function utter(text, vol = 1) {
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "sv-SE"; if (ttsVoice) u.voice = ttsVoice; u.rate = 1; u.pitch = 1; u.volume = vol;
@@ -21,12 +38,18 @@ function primeTts() {
   if (!TTS || ttsPrimed) return;
   ttsPrimed = true;
   try { if (!ttsVoice) pickTtsVoice(); speechSynthesis.resume(); speechSynthesis.speak(utter("hej", 0.01)); } catch { /* ignorera */ }
+  try { if (CLOUD) { const a = cloudAudio(); a.src = SILENT; a.play().catch(() => {}); } } catch { /* ignorera */ }
   audioCtx();
   if (state?.phase === "lobby" && state.tts) { setTimeout(render, 50); greetAll(); }
 }
 let speakT = null;
 function speak(text) {
   if (!TTS || !text) return;
+  if (cloudOk) { hush(); return cloudSpeak(text, () => sysSpeak(text)); }
+  sysSpeak(text);
+}
+function sysSpeak(text) {
+  if (!("speechSynthesis" in window)) return;
   try {
     clearTimeout(speakT);
     // Safari tappar ofta en mening som startas direkt efter cancel(): vänta en kort stund
@@ -83,16 +106,17 @@ function welcomeAll(n) {
 }
 // Hälsar spelarna välkomna med jingel och namn (bara i lobbyn och när uppläsning är på)
 const welcomed = new Set();
-let greetQ = [], greetT = null;
+let greetQ = [], greetT = null, greetAllFlag = false;
 function greet(names, all = false) {
   if (!TTS || !state?.tts || !ttsPrimed || !names.length) return;
-  greetQ.push(...names);
+  greetQ = [...new Set([...greetQ, ...names])];
+  greetAllFlag = greetAllFlag || all;
   clearTimeout(greetT);
   greetT = setTimeout(() => {              // samla ihop spelare som går med nästan samtidigt
-    const n = greetQ; greetQ = [];
+    const n = greetQ; greetQ = []; all = greetAllFlag; greetAllFlag = false;
     jingle();
     const txt = all ? welcomeAll(n) : n.length === 1 ? pickLine(ONE, n[0]) : pickLine(MANY, andList(n));
-    setTimeout(() => { try { speechSynthesis.resume(); speechSynthesis.speak(utter(txt)); } catch { /* ignorera */ } }, 1300);
+    setTimeout(() => speak(txt), 1300);
   }, all ? 0 : 700);
 }
 function greetAll() {
@@ -105,14 +129,25 @@ function testVoice() {
   ttsPrimed = true;
   audioCtx();
   try { new Audio(SILENT).play().catch(() => {}); } catch { /* ignorera */ }
-  try { if (!ttsVoice) pickTtsVoice(); speechSynthesis.cancel(); speechSynthesis.resume(); speechSynthesis.speak(utter("Hej! Så här låter frågorna i kväll.")); } catch { /* ignorera */ }
-  if (state?.phase === "lobby" && Object.values(players).some(p => p?.name)) setTimeout(greetAll, 2500);
-  ttsNote = ttsVoice ? `Röst: ${ttsVoice.name}` : `Ingen svensk röst hittades (${speechSynthesis.getVoices().length} röster totalt)`;
+  const hello = "Hej! Så här låter frågorna i kväll.";
+  if (cloudOk) {
+    const a = cloudAudio(); a.src = SILENT; a.play().catch(() => {});   // låser upp ljudspelaren i trycket
+    setTimeout(() => speak(hello), 150);
+    ttsNote = `Röst: ${CLOUD_VOICES[cloudVoice]} (molnet)`;
+  } else {
+    try { if (!ttsVoice) pickTtsVoice(); speechSynthesis.cancel(); speechSynthesis.resume(); speechSynthesis.speak(utter(hello)); } catch { /* ignorera */ }
+    ttsNote = ttsVoice ? `Röst: ${ttsVoice.name}` : `Ingen svensk röst hittades (${speechSynthesis.getVoices().length} röster totalt)`;
+  }
+  if (state?.phase === "lobby" && Object.values(players).some(p => p?.name)) setTimeout(greetAll, 3500);
   Object.keys(players).forEach(id => welcomed.add(id));   // hälsas samlat strax efter testmeningen
   setSound(true);
   const i = document.getElementById("ttsInfo"); if (i) i.textContent = ttsNote;
 }
-function hush() { clearTimeout(speakT); if (TTS && (speechSynthesis.speaking || speechSynthesis.pending)) try { speechSynthesis.cancel(); } catch { /* ignorera */ } }
+function hush() {
+  clearTimeout(speakT);
+  if (cloudEl && !cloudEl.paused) try { cloudEl.pause(); } catch { /* ignorera */ }
+  if ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) try { speechSynthesis.cancel(); } catch { /* ignorera */ }
+}
 const andList = a => a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " och " + a[a.length - 1];
 const orList = a => a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " eller " + a[a.length - 1];
 function readQuestion() {

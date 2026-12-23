@@ -1,3 +1,19 @@
+# Frågesportens röst
+
+Två varianter finns. Använd **Azure** (rekommenderas): naturliga svenska röster och 0,5 miljoner tecken gratis per månad.
+
+- `azure-worker.js` – Microsoft Azure (Sofie, Mattias, Hillevi). Kräver hemligheten `AZURE_KEY` och variabeln `AZURE_REGION`.
+- `worker.js` – OpenAI (äldre variant, kostar pengar). Kräver `OPENAI_API_KEY`.
+
+Workerns adress läggs in som `TTS_URL` i `js/config.js`. Tom adress = webbläsarens inbyggda röst.
+
+På TV-sidan:
+- `?rost=mattias` eller `?rost=hillevi` byter röst (standard Sofie).
+- `?rost=system` använder webbläsarens inbyggda röst.
+- Svarar molnet inte går TV:n automatiskt över till webbläsarens röst.
+
+---
+
 # Frågesportens röst (OpenAI via Cloudflare Worker)
 
 TV-sidan skickar texten som ska läsas upp till den här workern. Workern hämtar talet från OpenAI och skickar tillbaka ljudet.
