@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Röstprov – Frågesport</title>
+<style>
+  :root { --bg: #0b0f1a; --panel: #141a2a; --panel2: #1c2438; --text: #eef2ff; --muted: #8b95b0; --acc: #7c5cff; --ok: #4ade80; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 20px; }
+  .card { background: var(--panel); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+  .lbl { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
+  .segs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .seg { background: var(--panel2); color: var(--text); border: 1px solid transparent; border-radius: 999px; padding: 9px 14px; font-size: 15px; cursor: pointer; }
+  .seg.on { border-color: var(--acc); background: rgba(124,92,255,.22); }
+  textarea { width: 100%; min-height: 70px; background: var(--panel2); color: var(--text); border: 1px solid #2a3450; border-radius: 12px; padding: 10px; font: inherit; }
+  .presets { display: grid; gap: 8px; }
+  .preset { text-align: left; background: var(--panel2); color: var(--text); border: 0; border-radius: 12px; padding: 10px 12px; font: inherit; cursor: pointer; }
+  .preset small { display: block; color: var(--muted); font-size: 12px; }
+  .play { width: 100%; background: var(--acc); color: #fff; border: 0; border-radius: 14px; padding: 16px; font-size: 18px; font-weight: 700; cursor: pointer; }
+  .play:disabled { opacity: .6; }
+  #status { margin-top: 10px; color: var(--muted); min-height: 1.4em; }
+  #status b { color: var(--ok); }
+  .err { color: #f87171 !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🗣 Röstprov</h1>
+  <p class="lead">Lyssna på rösterna precis som de låter i spelet. Prova HD-versionen och olika stämningar.</p>
+
+  <div class="card">
+    <div class="lbl">Röst</div>
+    <div class="segs" id="voices">
+      <button class="seg on" data-v="hillevi">Hillevi</button>
+      <button class="seg" data-v="sofie">Sofie</button>
+      <button class="seg" data-v="mattias">Mattias</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Version</div>
+    <div class="segs" id="hd">
+      <button class="seg on" data-hd="1">HD (med känsla)</button>
+      <button class="seg" data-hd="0">Vanlig + variation</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Stämning</div>
+    <div class="segs" id="moods"></div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Exempel från spelet</div>
+    <div class="presets" id="presets"></div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Egen text</div>
+    <textarea id="text">Välkomna till kvällens spel! Ikväll spelar Anna, Bertil och Dennis. Må den snabbaste vinna!</textarea>
+  </div>
+
+  <button class="play" id="play">▶ Spela upp</button>
+  <div id="status"></div>
+</main>
+
+<script type="module">
+import { TTS_URL } from "./js/config.js?v=2";
+const $ = s => document.querySelector(s);
+// [visningsnamn, stämning, tonhöjd %, tempo %] – samma värden som spelet använder
+const MOODS = [
+  ["Neutral", "", 0, 0], ["Glad", "happy", 5, 4], ["Peppad", "excited", 7, 7], ["Imponerad", "impressed", 6, 4],
+  ["Förvånad", "surprised", 2, -3], ["Besviken", "disappointed", -5, -7], ["Skämtsam", "joking", 4, 3],
+  ["Uppmuntrande", "encouraging", 3, 2], ["Bråttom", "urgent", 5, 6], ["Häpen", "amazed", 6, 6], ["Extatisk", "ecstatic", 8, 4]
+];
+const PRESETS = [
+  ["Välkommen", "Där kom Bertil, hoppas du har övat i duschen!", "happy"],
+  ["Introduktion", "Dags för frågesport! Åtta frågor väntar. Ju snabbare du svarar, desto fler poäng.", "encouraging"],
+  ["Fråga", "Sista frågan! Vilken är Sveriges största sjö? Vättern, Vänern, Mälaren eller Storsjön?", "urgent"],
+  ["Rätt", "Snyggt placerat! Prick rätt!", "happy"],
+  ["Fel", "Aj, fel år! Den kom faktiskt ett annat år.", "disappointed"],
+  ["Snabbast", "Snabbast var Dennis, bara två komma ett sekunder!", "amazed"],
+  ["Ny ledare", "Vi har en ny etta: Anna!", "excited"],
+  ["Vinnare", "Och kvällens stora vinnare är Anna! Grattis, och tack alla för en rolig spelkväll!", "ecstatic"]
+];
+let voice = "hillevi", hd = "1", mood = MOODS[0];
+const pick = (box, el) => box.querySelectorAll(".seg").forEach(b => b.classList.toggle("on", b === el));
+$("#voices").onclick = e => { const b = e.target.closest(".seg"); if (!b) return; voice = b.dataset.v; pick($("#voices"), b); };
+$("#hd").onclick = e => { const b = e.target.closest(".seg"); if (!b) return; hd = b.dataset.hd; pick($("#hd"), b); };
+$("#moods").innerHTML = MOODS.map((m, i) => `<button class="seg${i ? "" : " on"}" data-i="${i}">${m[0]}</button>`).join("");
+$("#moods").onclick = e => { const b = e.target.closest(".seg"); if (!b) return; mood = MOODS[+b.dataset.i]; pick($("#moods"), b); };
+$("#presets").innerHTML = PRESETS.map((p, i) => `<button class="preset" data-i="${i}"><small>${p[0]}</small>${p[1]}</button>`).join("");
+$("#presets").onclick = e => {
+  const b = e.target.closest(".preset"); if (!b) return;
+  const p = PRESETS[+b.dataset.i]; $("#text").value = p[1];
+  const mi = MOODS.findIndex(m => m[1] === p[2]); if (mi >= 0) { mood = MOODS[mi]; pick($("#moods"), $(`#moods [data-i="${mi}"]`)); }
+  play();
+};
+const audio = new Audio();
+async function play() {
+  const text = $("#text").value.trim(); if (!text) return;
+  if (!TTS_URL) { $("#status").innerHTML = `<span class="err">Molnrösten är inte inställd i spelet.</span>`; return; }
+  $("#play").disabled = true; $("#status").textContent = "Hämtar ljud…";
+  const url = `${TTS_URL.replace(/\/$/, "")}/tts?v=${voice}&t=${encodeURIComponent(text)}${hd === "1" ? "&hd=1" : ""}${mood[1] ? "&m=" + mood[1] : ""}&p=${mood[2]}&r=${mood[3]}`;
+  const t0 = performance.now();
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(await r.text());
+    const used = r.headers.get("X-Voice"), cached = r.headers.get("X-Cache") === "HIT";
+    audio.src = URL.createObjectURL(await r.blob());
+    await audio.play();
+    const name = voice[0].toUpperCase() + voice.slice(1);
+    $("#status").innerHTML = `Spelar <b>${name} ${used === "hd" ? "HD" : "vanlig"}</b>` +
+      (hd === "1" && used !== "hd" ? " – HD-versionen fungerade inte, så vanliga rösten används" : "") +
+      ` · ${Math.round(performance.now() - t0)} ms${cached ? " (sparad)" : ""}`;
+  } catch (e) {
+    $("#status").innerHTML = `<span class="err">Det gick inte: ${String(e.message || e).slice(0, 160)}</span>`;
+  }
+  $("#play").disabled = false;
+}
+$("#play").onclick = play;
+</script>
+</body>
+</html>

@@ -9,7 +9,18 @@ const gen = n => /[sxz]$/i.test(n || "") ? (n || "") : (n || "") + "s";   // gen
 // iPad/iPhone kräver att ljudet startas av ett tryck på sidan första gången: det görs i lobbyn.
 const CLOUD = (TTS_URL || "").replace(/\/$/, "");
 const CLOUD_VOICES = { sofie: "Sofie", mattias: "Mattias", hillevi: "Hillevi" };
-const cloudVoice = (() => { const v = (new URLSearchParams(location.search).get("rost") || "sofie").toLowerCase(); return CLOUD_VOICES[v] ? v : "sofie"; })();
+const cloudVoice = (() => { const v = (new URLSearchParams(location.search).get("rost") || "hillevi").toLowerCase(); return CLOUD_VOICES[v] ? v : "hillevi"; })();
+const cloudHd = new URLSearchParams(location.search).get("hd") !== "0";   // HD-rösten (med känsla) om den finns, annars vanliga
+// Röstläge per typ av fras: stämning (för HD-rösten) samt tonhöjd/tempo i procent (för vanliga rösten)
+const MOOD = {
+  welcome: ["happy", 4, 4], intro: ["encouraging", 2, 0], lead: ["curious", 2, 2], half: ["confident", 3, 2],
+  blitz: ["excited", 7, 8], last: ["urgent", 5, 6], allRight: ["impressed", 6, 4], noneRight: ["surprised", 2, -3],
+  fastest: ["amazed", 6, 6], newLeader: ["excited", 7, 6], climb: ["excited", 5, 5], tight: ["excited", 4, 5],
+  okAll: ["impressed", 6, 4], okSome: ["happy", 5, 4], miss: ["disappointed", -5, -7], extra: ["excited", 6, 6],
+  oneLeft: ["urgent", 4, 5], winner: ["ecstatic", 8, 4], turn: ["encouraging", 3, 2], round: ["happy", 4, 3]
+};
+let curKind = null;
+const jit = () => Math.round(Math.random() * 4 - 2);
 let cloudOk = !!CLOUD && new URLSearchParams(location.search).get("rost") !== "system", cloudFails = 0, cloudEl = null;
 function cloudAudio() { if (!cloudEl) { cloudEl = new Audio(); cloudEl.preload = "auto"; } return cloudEl; }
 function cloudSpeak(text, fallback) {
@@ -18,7 +29,8 @@ function cloudSpeak(text, fallback) {
   const fail = () => { if (failed) return; failed = true; if (++cloudFails >= 2) { cloudOk = false; ttsNote = "Molnrösten svarar inte, använder iPadens röst"; } fallback(); };
   a.onerror = fail;
   a.onended = null;
-  a.src = `${CLOUD}/tts?v=${cloudVoice}&t=${encodeURIComponent(text)}`;
+  const md = MOOD[curKind] || ["", 0, 0]; curKind = null;
+  a.src = `${CLOUD}/tts?v=${cloudVoice}&t=${encodeURIComponent(text)}${cloudHd ? "&hd=1" : ""}${md[0] ? "&m=" + md[0] : ""}&p=${md[1] + jit()}&r=${md[2] + jit()}`;
   const p = a.play(); if (p) p.then(() => { cloudFails = 0; }).catch(fail);
 }
 const TTS = "speechSynthesis" in window || !!CLOUD;
@@ -118,7 +130,7 @@ function greet(names, all = false) {
     const n = greetQ; greetQ = []; all = greetAllFlag; greetAllFlag = false;
     jingle();
     const txt = all ? welcomeAll(n) : n.length === 1 ? pickLine(FRASER[gk()]?.welcome || ONE, n[0]) : pickLine(MANY, andList(n));
-    setTimeout(() => speak(txt), 1300);
+    setTimeout(() => { curKind = all ? "intro" : "welcome"; speak(txt); }, 1300);
   }, all ? 0 : 700);
 }
 function greetAll() {
@@ -135,7 +147,7 @@ function testVoice() {
   if (cloudOk) {
     const a = cloudAudio(); a.src = SILENT; a.play().catch(() => {});   // låser upp ljudspelaren i trycket
     setTimeout(() => speak(hello), 150);
-    ttsNote = `Röst: ${CLOUD_VOICES[cloudVoice]} (molnet)`;
+    ttsNote = `Röst: ${CLOUD_VOICES[cloudVoice]}${cloudHd ? " HD" : ""} (molnet)`;
   } else {
     try { if (!ttsVoice) pickTtsVoice(); speechSynthesis.cancel(); speechSynthesis.resume(); speechSynthesis.speak(utter(hello)); } catch { /* ignorera */ }
     ttsNote = ttsVoice ? `Röst: ${ttsVoice.name}` : `Ingen svensk röst hittades (${speechSynthesis.getVoices().length} röster totalt)`;
@@ -164,7 +176,7 @@ function line(kind, vars = {}) {
   const list = FRASER[gk()]?.[kind] || FRASER.quiz[kind];
   if (!list?.length) return "";
   let l; do { l = list[Math.floor(Math.random() * list.length)]; } while (list.length > 1 && l === lastPicked[kind]);
-  lastPicked[kind] = l;
+  lastPicked[kind] = l; curKind = kind;
   return l.replace(/\{n\}/g, vars.n ?? "").replace(/\{t\}/g, vars.t ?? "").replace(/\{m\}/g, vars.m ?? "");
 }
 let saidKey = null;
@@ -177,7 +189,9 @@ function commentate(ph) {
   const k = `${ph}:${state.qKey || ""}:${state.step || ""}`;
   const lb = state.leaderboard || [];
   if (ph === "final") {
+    curKind = "round";
     if (state.night && state.nightBoard && !state.nightFinal) return sayOnce(k, `${state.night.name} är klar. Rundan vann ${lb[0]?.name || ""}.` + (state.night.next ? ` Nästa runda: ${state.night.next}!` : ""));
+    curKind = "winner";
     if (lb[0]) sayOnce(k, state.nightFinal ? `Och kvällens stora vinnare är ${lb[0].name}! Grattis, och tack alla för en rolig spelkväll!` : line("winner", { n: lb[0].name }));
     return;
   }
@@ -224,6 +238,7 @@ function readQuestion() {
     else if (turn) speak(turn.trim());                                                                     // låtar/ljud: bara vems tur
     return;
   }
+  curKind = null;
   const i = state.qIndex ?? 0, n = state.total || 0;
   const pre = i === n - 1 && n > 1 ? line("last") : state.blitz && i === n - 3 ? line("blitz")
     : n >= 6 && i === Math.floor(n / 2) ? line("half") : i > 0 && Math.random() < .3 ? line("lead") : "";
@@ -704,6 +719,7 @@ function renderIntro() {
     <div class="ihow">Så här spelar ni</div>
     <ul>${pts.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
     <div class="muted">Spelledaren startar första frågan när alla är redo.</div></div>`;
+  if (saidKey !== `intro:${state.title}:${state.night?.idx ?? ""}`) curKind = "intro";
   sayOnce(`intro:${state.title}:${state.night?.idx ?? ""}`, introText(g, state));
 }
 function renderLobby() {
