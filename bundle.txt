@@ -1,0 +1,117 @@
+=====FIL: spel/yt-koll.json 582641dbe55a=====
+{"provat": "2026-12-23", "info": "Klipp som inte gick att spela vid kollen med ytkoll.html. Läggs sist, och kort utan fungerande klipp hoppas över.", "bad": ["-GP00L5ruSM", "-N39OfjGv8c", "-nINCKCa9Mg", "-p8GXZcdrIk", "-tJYN-eG1zk", "0trgYroIzXw", "1vTeqD2SUA8", "1w7OgIMMRc4", "2Q_ZzBGPdqE", "2rn-vMbFglI", "34ZmKbe5oG4", "3JWTaaS7LdU", "3KFvoDDs0XM", "3_DrUaJEBtE", "3gOHvDP_vCs", "3mwiO5st-us", "3nbjhpcZ9_g", "40Z5cWP4IqQ", "4G-YQA_bsOU", "4NRXx6U8ABQ", "4PQAqprjOuA", "4XJBNJ2wq0Y", "4h0a1NCeC14", "4kVRF0hTeyQ", "52X6lQwbwwM", "5BsFnk83NMI", "5JVPdb6Urhw", "5NV6Rdv1a3I", "5hid10EgMXE", "5tpxXDILZHs", "6BH5TWdvviI", "6Cp6mKbRTQY", "6dYWe1c3OyU", "6jWsIpAbo-8", "6swgiM9vSEE", "78N2SP6JFaI", "7F_ILRVJdes", "7w1HeDqYCU4", "8I10nTYEKF8", "8PYbZ3Do-lQ", "8WEtxJ4-sh4", "8a-HfNE3EIo", "8nv1m-aTCZI", "92cwKCU8Z5c", "9C1BCAgu2I8", "9Ke4L2cNyOI", "9bFHsd3o1w0", "A_MjCqQoLLA", "Am38jAK38DU", "Bo-qweh7nbQ", "BycLmWI97Nc", "CCHdMIEGaaM", "CGj85pVzRJs", "CL_3mlOPnGI", "CN5hQOI__10", "CS9OO0S5w2k", "CaCSuzR4DwM", "CduA0TULnow", "CevxZvSJLk8", "CnBfiQyeDcI", "CulGDmoPbHo", "D3a8Seh3Cp4", "DtVBCG6ThDk", "DyDfgMOUjCI", "E8gmARGvPlI", "EEhZAHZQyf4", "EROb-E23ZVs", "ETxmCCsMoD0", "EfK-WX2pa8c", "Ekrb1-u4cio", "EzFNsMFTZ4c", "F69_IVDd1tE", "FYGTT7YhywA", "Fe93CLbHjxQ", "G7KNmW9a75Y", "GibiNy4d4gc", "Gs069dndIYk", "GxBSyx85Kp8", "H5v3kku4y6Q", "HFLuduKmnW0", "HgzGwKwLmgM", "HrxX9TBj2zY", "IAuRoAUV19o", "JXOTmWl5t3A", "KUmZp8pR1uc", "LC2WpBcdM_A", "LOyHMftfbGA", "LQed7aE9YHQ", "LfmrHTdXgK4", "LlgWqcHXD8w", "MHi9mKq0slA", "M_OH80MbsVw", "NHozn0YXAeE", "NI6aOFI7hms", "Nntd2fgMUYw", "NrI-UBIB8Jk", "O4irXQhgMqg", "OPeh7QphoFI", "OPf0YbXqDm0", "P0YIH5AxOiQ", "PIb6AZdTr-A", "PLolag3YSYU", "PcCD9n0ZYew", "PhIWuZnagkU", "PkQ5rEJaTmk", "PsO6ZnUZI0g", "Py3hNsO8Sc4", "Q7fdSnyuN5s", "QDYfEBY9NM4", "R6wxp3Z_zks", "RL0qIxWvkYU", "S302kF8MJ-I", "SFEDAyWhESM", "Sj_9CiNkkn4", "TaV1r341wYk", "U3ASj1L6_sY", "UsBfo0kUMlc", "V9PVRfjEBTI", "VjZwz3yxS9I", "WE45t-t0caU", "WGoDaYjdfSg", "WUNL7PjBr8U", "WYm69mk5j48", "WrcwRt6J32o", "X-yIEMduRXk", "XEjLoHdbVeE", "XNCQZ0wxphY", "XjfPcYHteG8", "XqN2qFvY64U", "Y-9Y4CCIWnM", "YH6HJb_F-LE", "YcXMhwF4EtQ", "YxIiPLVR6NA", "ZbZSe6N_BXs", "ZmDBbnmKpqQ", "Zpni8tmIzaM", "ZyhrYis509A", "_6FBfAQ-NDE", "_IqI2bf9CCQ", "_MqKttEyYKc", "_PLq0_7k1jk", "_ovdm2yX4MA", "a7SouU3ECpU", "aAkMkVFwAoo", "aGCdLKXNF3w", "aOXw9Vfz14I", "amV22W7GD24", "apBWI6xrbLY", "ayxYgDgBD3g", "b1kbLwvqugk", "bhWEI6-_w9E", "btPJPFnesV4", "c18441Eh_WE", "cDzNe1ddERI", "cJunCsrhJjg", "cU4qbnNmxWA", "cvChjHcABPA", "dQsjAbZDx-4", "di18hTFTwIw", "dpfbKWoBpRw", "eVli-tstM5E", "enlOHxQ0tb4", "f6I7xHX1zQ0", "fHI8X4OXluQ", "fNFzfwLM72c", "ffcitRgiNDs", "fg9ZRH66Jsc", "fnPxkuFIA48", "fq5nGBpDQSY", "frdBb9Slu1A", "g-38GX2YQig", "geKxhmZL8ao", "gl1aHhXnN1k", "gnhXHvRoUd0", "hKAMpFRkMiA", "hNMNZZQJkP0", "hY0EIX_E918", "hYTYqs-ytSk", "hwZNL7QVJjE", "iArXv64tCJA", "iUrzicaiRLU", "ijXbkWzW1BQ", "ilAJJ3WHg6g", "ilfYnhXD-bE", "jF4Sp2p8X1Q", "jON3_RHKSls", "jPt4A_S27Cs", "jenWdylTtzs", "kGO2vgIQm8s", "kJQP7kiw5Fk", "kK4H-LkrQjQ", "kPa7bsKwL-c", "k_qzHts8wjI", "krYK1jWz0Lo", "ktvTqknDobU", "l3QxT-w3WMo", "l6DepmNwbn8", "ltrMfT4Qz5Y", "luwAMFcc2f8", "mQER0A0ej0M", "mRD0-GxqHVo", "m_uBbDkiAIA", "nHalaFUqnTI", "nWsNTd6rg6I", "nlcIKh6sBtc", "nrIPxlFzDi0", "nrvQl4Nfqfc", "oKOtzIo-uYw", "oRl0BO0XTlY", "otCpCn0l4Wo", "ovG2QwiObhk", "p47fEXGabaY", "p8Ojjn35kP8", "pIgZ7gMze7A", "qeMFqkcPYcg", "qrO4YZeyl0I", "rBrd_3VMC3c", "rQJRUoUrbm8", "rY0WxgSXdEE", "rYoALQp7BfY", "r_QZe8Z66x8", "ru0K8uYEZWw", "sGNK-cOtxSs", "sNPnbI1arSE", "tAp9BKosZXs", "tg00YEETFzg", "uSD4vsh1zDA", "ujNeHIo7oTE", "unfzfe8f9NI", "utik6dYSf3Y", "v1HDt1tknTc", "vjcd6iB3_aM", "vsDKMkPCOeA", "w3viBe2Q0P8", "wM6exo00T5I", "wTP2RUD_cL0", "wpkS2DU_qMs", "xCorJG9mubk", "yGuvuCbbKw8", "yURRmWtbTbo", "yXQViqx6GMY", "ylKrweMsBfA", "yqrAPOZxgzU", "zE7PKRjrid4", "zNPXnAVyAUA", "zgaCZOQCpp8", "zhEWqfP6V_w"]}
+=====BYT: js/host.js 2f0c68cd2887=====
+@@@GAMMALT
+  try { setQuiz(await (await fetch(b.dataset.deck + "?t=" + Date.now())).json(), b.dataset.name); }
+@@@NYTT
+  try { await ytKoll; setQuiz(await (await fetch(b.dataset.deck + "?t=" + Date.now())).json(), b.dataset.name); }
+@@@SLUT
+@@@GAMMALT
+      cat: c.cat ? String(c.cat) : null, approx: !!c.approx };
+  });
+  // Kategorier: bara om kortleken har dem och korten är märkta
+@@@NYTT
+      cat: c.cat ? String(c.cat) : null, approx: !!c.approx };
+  }).filter(c => !c.media?.dead);
+  // Kategorier: bara om kortleken har dem och korten är märkta
+@@@SLUT
+@@@GAMMALT
+  if (media.type === "youtube" && media.id) media.id = ytId(media.id);
+  if (media.type === "image") media.when = "during";
+@@@NYTT
+  if (media.type === "youtube" && media.id) media.id = ytId(media.id);
+  if (media.type === "youtube" && media.id && ytBad.size) {
+    const all = [media.id, ...(Array.isArray(media.alt) ? media.alt : [])], ok = all.filter(i => !ytBad.has(i));
+    if (!ok.length) media.dead = true;
+    else { const o = [...ok, ...all.filter(i => ytBad.has(i))]; media.id = o[0]; media.alt = o.slice(1); }
+  }
+  if (media.type === "image") media.when = "during";
+@@@SLUT
+@@@GAMMALT
+// ---------- Frågor ----------
+function normMedia(m, label, defWhen) {
+@@@NYTT
+// ---------- Frågor ----------
+// Klipp som provats med ytkoll.html och inte gick att spela: läggs sist, och kort utan fungerande klipp hoppas över
+let ytBad = new Set();
+const ytKoll = fetch("spel/yt-koll.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(d => { if (Array.isArray(d?.bad)) ytBad = new Set(d.bad); }).catch(() => {});
+function normMedia(m, label, defWhen) {
+@@@SLUT
+@@@GAMMALT
+  const r = NIGHT[idx], long = len === "long";
+  const q = normalize(await (await fetch(r.deck + "?t=" + Date.now())).json());
+@@@NYTT
+  const r = NIGHT[idx], long = len === "long";
+  await ytKoll;
+  const q = normalize(await (await fetch(r.deck + "?t=" + Date.now())).json());
+@@@SLUT
+=====BYT: host.html 4d0e47fdd7fe=====
+@@@GAMMALT
+<script type="module" src="js/host.js?v=23"></script>
+@@@NYTT
+<script type="module" src="js/host.js?v=24"></script>
+@@@SLUT
+=====BYT: js/tv.js 46f79e521fdb=====
+@@@GAMMALT
+  if (n < 10) return setTimeout(() => checkYtPlaying(key, n + 1), 800);
+@@@NYTT
+  if (n < 10) return setTimeout(() => checkYtPlaying(key, n + 1, t, 0), 800);
+@@@SLUT
+@@@GAMMALT
+  if (st === 1 && !muted) return;                                     // spelar med ljud
+@@@NYTT
+  if (st === 1 && !muted) {                                           // spelar med ljud: kolla att tiden går framåt
+    still = Math.abs(t - lastT) < 0.05 ? still + 1 : 0;
+    if (still >= 4 && nextAlt(key)) return;                           // står still i 4 s: prova reservklippet
+    if (n < 12) setTimeout(() => checkYtPlaying(key, n + 1, t, still), 1000);
+    return;
+  }
+  // Ljudet är redan upplåst i kvällens spel men klippet kommer inte igång: troligen ett trasigt klipp, byt direkt
+  if (ytOk && !muted && n >= 6 && st !== 3 && nextAlt(key)) return;
+  if (ytOk && !muted && n >= 10 && nextAlt(key)) return;
+@@@SLUT
+@@@GAMMALT
+  let st = -1, muted = false;
+  try { st = p.getPlayerState(); muted = p.isMuted(); } catch { /* ignorera */ }
+@@@NYTT
+  let st = -1, muted = false, t = 0;
+  try { st = p.getPlayerState(); muted = p.isMuted(); t = p.getCurrentTime() || 0; } catch { /* ignorera */ }
+@@@SLUT
+@@@GAMMALT
+function checkYtPlaying(key, n = 0) {
+@@@NYTT
+function checkYtPlaying(key, n = 0, lastT = -1, still = 0) {
+@@@SLUT
+@@@GAMMALT
+      yt.key = key; yt.m = m; yt.ids = [].concat(m.id || [], m.alt || []); yt.idx = 0;
+@@@NYTT
+      const all = [].concat(m.id || [], m.alt || []);
+      yt.key = key; yt.m = m; yt.ids = [...all.filter(i => !badYt.has(i)), ...all.filter(i => badYt.has(i))]; yt.idx = 0;
+@@@SLUT
+@@@GAMMALT
+  if ([2, 5, 100, 101, 150].includes(e.data) && yt.idx < yt.ids.length - 1) { yt.idx++; ytLoad(); return; }
+@@@NYTT
+  if ([2, 5, 100, 101, 150].includes(e.data)) { markBad(yt.ids[yt.idx]); if (yt.idx < yt.ids.length - 1) { yt.idx++; ytLoad(); setTimeout(() => checkYtPlaying(yt.key), 1500); return; } }
+@@@SLUT
+@@@GAMMALT
+const yt = { p: null, ready: null, key: null, m: null, ids: [], idx: 0 };
+// Ljudstart i lobbyn: en testfilm (Big Buck Bunny) som man trycker igång en gång. Efter det får
+@@@NYTT
+const yt = { p: null, ready: null, key: null, m: null, ids: [], idx: 0 };
+// Klipp som inte gått att spela på den här TV:n sparas, så att reservklippet provas direkt nästa gång
+const badYt = (() => { try { return new Set(JSON.parse(localStorage.getItem("quiz.badyt") || "[]")); } catch { return new Set(); } })();
+function markBad(id) { if (!id || badYt.has(id)) return; badYt.add(id); try { localStorage.setItem("quiz.badyt", JSON.stringify([...badYt].slice(-300))); } catch { /* ignorera */ } }
+function nextAlt(key) {   // byt till nästa klipp; false om inga finns kvar
+  if (!yt.key || yt.key !== key || yt.idx >= yt.ids.length - 1) return false;
+  markBad(yt.ids[yt.idx]); yt.idx++; ytLoad();
+  setTimeout(() => checkYtPlaying(key), 1500);
+  return true;
+}
+// Ljudstart i lobbyn: en testfilm (Big Buck Bunny) som man trycker igång en gång. Efter det får
+@@@SLUT
+=====BYT: tv.html 431f8d8670a2=====
+@@@GAMMALT
+<script type="module" src="js/tv.js?v=28"></script>
+@@@NYTT
+<script type="module" src="js/tv.js?v=29"></script>
+@@@SLUT
