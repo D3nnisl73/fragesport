@@ -126,7 +126,7 @@ body.lead .phone { padding-bottom: 100px; }
 </style>`);
 function leadBar() {
   let bar = document.getElementById("leadBar");
-  const labels = { lobby: "▶ Starta spelet", media: "▶ Visa svarsalternativ", reveal: "▶ Nästa fråga", leaderboard: "▶ Nästa fråga" };
+  const labels = { lobby: state?.intro ? "▶ Första frågan" : "▶ Starta spelet", media: "▶ Visa svarsalternativ", reveal: "▶ Nästa fråga", leaderboard: "▶ Nästa fråga" };
   const ph = state?.phase;
   let label = isLeader && me ? labels[ph] : null;
   if (label && (ph === "reveal" || ph === "leaderboard") && ((state.qIndex ?? 0) >= (state.total ?? 0) - 1 || state.winner)) label = "🏆 Visa slutresultat";
@@ -153,7 +153,7 @@ function render() {
   const ph = state.phase;
   $("#meScore").textContent = scoreTxt();
   if (isTL()) return renderTL(ph);
-  if (ph === "lobby") { msg("🎉", `Välkommen ${me.name}!`, "Titta på TV:n. Spelet startar snart."); return extra(`<div class="bigav" style="--pc:${pcol(uid)}">${ini(me.name)}</div><div class="muted" style="font-size:14px">Så här syns du på TV:n</div>`); }
+  if (ph === "lobby") { msg(state.intro ? "📺" : "🎉", state.intro ? "Snart börjar det!" : `Välkommen ${me.name}!`, state.intro ? "Titta på TV:n – där förklaras hur spelet går till." : "Titta på TV:n. Spelet startar snart."); return extra(`<div class="bigav" style="--pc:${pcol(uid)}">${ini(me.name)}</div><div class="muted" style="font-size:14px">Så här syns du på TV:n</div>`); }
   if (ph === "media") return msg("📺", "Titta och lyssna på TV:n", `Fråga ${state.qIndex + 1} av ${state.total}`);
   if (ph === "spin") return msg("🎡", "Hjulet snurrar…", "Titta på TV:n – vilken kategori blir det?");
   if (ph === "question" && state.step === "cat") return renderCat();

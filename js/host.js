@@ -20,10 +20,20 @@ function lobbyState() {
   if (isTL()) { st.mode = "timeline"; st.target = quiz.target; st.variant = quiz.variant || "all"; st.tokens = !!quiz.tokens; st.extraTurn = !!quiz.extraTurn; }
   st.auto = !!quiz.auto;
   st.tts = !!quiz.tts;
+  st.game = gameName(); st.blitzOn = !!quiz.blitz;
+  if (isTL()) st.bonus = optMode() === "after" && quiz.cards.some(c => c.options);
   if (quiz.night) st.night = { idx: quiz.night.idx, n: NIGHT.length, name: NIGHT[quiz.night.idx].name, next: NIGHT[quiz.night.idx + 1]?.name || null };
   const items = isTL() ? quiz.cards : quiz.questions;
   if (items.some(x => x?.media?.type === "youtube")) st.yt = true;
   return st;
+}
+
+// Vilket spel som körs (styr TV:ns fraser och introduktion)
+function gameName() { return quiz?.night ? NIGHT[quiz.night.idx].name : (quiz?.game || (deckName && deckName !== "Spelkväll" ? deckName : null) || (isTL() ? "Händelser" : "Frågesport")); }
+// Starta: visa först introduktionen på TV:n, sedan första frågan
+async function startGame() {
+  if (state?.phase === "lobby" && !state.intro) return update(ref(db, `rooms/${code}/state`), { intro: true });
+  return goQuestion(0);
 }
 
 // ---------- Spelkväll: en runda av varje spel med gemensamma kvällspoäng ----------
@@ -300,6 +310,7 @@ $("#createBtn").onclick = async () => {
       }
       quiz.auto = false;                               // programledaren är borttagen
       quiz.tts = $("#tts")?.value === "on";
+      if (!nightMode) quiz.game = deckName;
       await set(ref(db, `rooms/${code}/state`), lobbyState());
       save(); return openGame();
     }
@@ -353,7 +364,7 @@ async function leaderCmd(c) {
   busy = true;
   try {
     const i = state.qIndex ?? -1, last = i >= total() - 1 || (isTL() && !!state.winner);
-    if (state.phase === "lobby") await goQuestion(0);
+    if (state.phase === "lobby") await startGame();
     else if (state.phase === "media") await startAnswering();
     else if (state.phase === "question") await reveal();
     else if (state.phase === "spin") await chooseCat(i, state.cat);
@@ -463,7 +474,11 @@ function renderControls() {
 
   if (ph === "lobby") {
     if (state.yt) { const n = document.createElement("p"); n.className = "muted"; n.textContent = "🔊 Starta ljudet på TV:n först – tryck ▶ i rutan på TV-bilden tills det står ”Ljudet är på”."; c.append(n); }
-    c.append(btn("Starta spelet ▶", () => goQuestion(0)));
+    if (!state.intro) c.append(btn("Starta spelet ▶", startGame));
+    else {
+      const n = document.createElement("p"); n.className = "muted"; n.textContent = "📺 TV:n visar hur spelet går till."; c.append(n);
+      c.append(btn("Första frågan ▶", () => goQuestion(0)), btn("Tillbaka till lobbyn", () => update(ref(db, `rooms/${code}/state`), { intro: null }), "ghost"));
+    }
   }
   if (ph === "spin") c.append(btn("Fortsätt ▶", () => chooseCat(i, state.cat)));
   if (ph === "media") {
@@ -516,7 +531,7 @@ async function goQ(i, cat = null) {
   const q = quiz.questions[i];
   // Blixtfinal: de tre sista frågorna har kortare tid och dubbla poäng
   const blitz = !!quiz.blitz && total() > 3 && i >= total() - 3;
-  const base = { qIndex: i, qKey: "q" + i, total: total(), question: publicQuestion(q), replay: 0, correct: null, counts: null, startAt: null, duration: blitz ? Math.max(8, Math.round(q.time * .6)) : q.time, auto: !!quiz.auto, blitz, tts: !!quiz.tts,
+  const base = { qIndex: i, qKey: "q" + i, total: total(), question: publicQuestion(q), replay: 0, correct: null, counts: null, startAt: null, duration: blitz ? Math.max(8, Math.round(q.time * .6)) : q.time, auto: !!quiz.auto, blitz, tts: !!quiz.tts, game: gameName(),
     catLabel: cat, cats: null, step: null, chooser: null, chooserName: null };
   if (q.media && q.media.when === "before") {
     await set(ref(db, `rooms/${code}/state`), { ...base, phase: "media" });
@@ -600,7 +615,7 @@ function quizChooser() {
 }
 function tlBase(i) {
   return { mode: "timeline", variant: quiz.variant || "all", target: quiz.target, title: quiz.title, qIndex: i, total: total(), replay: 0,
-    tokens: !!quiz.tokens, extraTurn: !!quiz.extraTurn, winner: null, reveal: null, auto: false, tts: !!quiz.tts };
+    tokens: !!quiz.tokens, extraTurn: !!quiz.extraTurn, winner: null, reveal: null, auto: false, tts: !!quiz.tts, game: gameName() };
 }
 async function goCategory(i) {
   clearTimeout(autoTimer);
