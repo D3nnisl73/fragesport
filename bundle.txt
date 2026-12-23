@@ -1,0 +1,28 @@
+=====BYT: js/player.js 46367b9867ac=====
+@@@GAMMALT
+$("#nameInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#nameBtn").click(); });
+
+@@@NYTT
+$("#nameInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#nameBtn").click(); });
+$("#nameInput").addEventListener("input", e => { const v = e.target.value.replace(/\d/g, ""); if (v !== e.target.value) { e.target.value = v; $("#nameErr").textContent = "Siffror går inte att använda i namnet."; } });
+
+@@@SLUT
+@@@GAMMALT
+  if (!name) { $("#nameErr").textContent = "Skriv ett namn."; return; }
+  try {
+@@@NYTT
+  if (!name) { $("#nameErr").textContent = "Skriv ett namn."; return; }
+  if (/\d/.test(name)) { $("#nameErr").textContent = "Namnet får inte innehålla siffror."; return; }
+  try {
+@@@SLUT
+@@@GAMMALT
+  $("#nameInput").value = localStorage.getItem("quiz.name") || "";
+@@@NYTT
+  $("#nameInput").value = (localStorage.getItem("quiz.name") || "").replace(/\d/g, "").trim();
+@@@SLUT
+=====BYT: index.html ae62395aaeb1=====
+@@@GAMMALT
+<script type="module" src="js/player.js?v=14"></script>
+@@@NYTT
+<script type="module" src="js/player.js?v=15"></script>
+@@@SLUT
