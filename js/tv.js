@@ -1,5 +1,6 @@
 import { db, ref, onValue, signIn, serverNow, $, esc, roomFromUrl, joinUrl, qrSvg, COLORS, SHAPES } from "./common.js";
 import { TTS_URL } from "./config.js?v=2";
+import { FRASER, GAME_KEY, introText, introPoints } from "./fraser.js?v=1";
 const gen = n => /[sxz]$/i.test(n || "") ? (n || "") : (n || "") + "s";   // genitiv: Dennis tur, Annas tur
 
 // ---------- Uppläsning ----------
@@ -45,6 +46,7 @@ function primeTts() {
 let speakT = null;
 function speak(text) {
   if (!TTS || !text) return;
+  duck(text);
   if (cloudOk) { hush(); return cloudSpeak(text, () => sysSpeak(text)); }
   sysSpeak(text);
 }
@@ -115,7 +117,7 @@ function greet(names, all = false) {
   greetT = setTimeout(() => {              // samla ihop spelare som går med nästan samtidigt
     const n = greetQ; greetQ = []; all = greetAllFlag; greetAllFlag = false;
     jingle();
-    const txt = all ? welcomeAll(n) : n.length === 1 ? pickLine(ONE, n[0]) : pickLine(MANY, andList(n));
+    const txt = all ? welcomeAll(n) : n.length === 1 ? pickLine(FRASER[gk()]?.welcome || ONE, n[0]) : pickLine(MANY, andList(n));
     setTimeout(() => speak(txt), 1300);
   }, all ? 0 : 700);
 }
@@ -143,10 +145,70 @@ function testVoice() {
   setSound(true);
   const i = document.getElementById("ttsInfo"); if (i) i.textContent = ttsNote;
 }
+// Sänk musiken medan rösten pratar
+let duckT = null;
+function setYtVol(v) { try { yt.p?.setVolume?.(v); } catch { /* ignorera */ } try { media.yt?.setVolume?.(v); } catch { /* ignorera */ } }
+function duck(text) {
+  clearTimeout(duckT); setYtVol(25);
+  duckT = setTimeout(() => setYtVol(100), 1500 + text.length * 75);
+}
 function hush() {
   clearTimeout(speakT);
   if (cloudEl && !cloudEl.paused) try { cloudEl.pause(); } catch { /* ignorera */ }
   if ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) try { speechSynthesis.cancel(); } catch { /* ignorera */ }
+}
+// ---------- Fraser under spelet ----------
+const gk = () => GAME_KEY[state?.game] || (isTL() ? "handelser" : "quiz");
+const lastPicked = {};
+function line(kind, vars = {}) {
+  const list = FRASER[gk()]?.[kind] || FRASER.quiz[kind];
+  if (!list?.length) return "";
+  let l; do { l = list[Math.floor(Math.random() * list.length)]; } while (list.length > 1 && l === lastPicked[kind]);
+  lastPicked[kind] = l;
+  return l.replace(/\{n\}/g, vars.n ?? "").replace(/\{t\}/g, vars.t ?? "").replace(/\{m\}/g, vars.m ?? "");
+}
+let saidKey = null;
+function sayOnce(key, text) { if (!state?.tts || !text || saidKey === key) return; saidKey = key; speak(text); }
+const secs = ms => (ms / 1000).toFixed(1).replace(".", ",");
+const oneLeftSaid = new Set();
+// Kommentar efter svar, på topplistan och i slutet
+function commentate(ph) {
+  if (!state?.tts) return;
+  const k = `${ph}:${state.qKey || ""}:${state.step || ""}`;
+  const lb = state.leaderboard || [];
+  if (ph === "final") {
+    if (state.night && state.nightBoard && !state.nightFinal) return sayOnce(k, `${state.night.name} är klar. Rundan vann ${lb[0]?.name || ""}.` + (state.night.next ? ` Nästa runda: ${state.night.next}!` : ""));
+    if (lb[0]) sayOnce(k, state.nightFinal ? `Och kvällens stora vinnare är ${lb[0].name}! Grattis, och tack alla för en rolig spelkväll!` : line("winner", { n: lb[0].name }));
+    return;
+  }
+  if (!isTL()) {
+    if (ph === "reveal") {
+      const counts = state.counts || [], right = counts[state.correct] || 0, all = counts.reduce((a, b) => a + (b || 0), 0);
+      const nP = Object.values(players).filter(p => p?.name).length;
+      if (all >= 2 && right === all && all >= nP) return sayOnce(k, line("allRight"));
+      if (all >= 1 && right === 0) return sayOnce(k, line("noneRight"));
+      const f = Object.values(players).find(p => p?.last?.q === state.qKey && p.last.fastest && p.last.correct);
+      if (f && Math.random() < .5) return sayOnce(k, line("fastest", { n: f.name, t: secs(f.last.ms) }));
+      return;
+    }
+    if (ph === "leaderboard" && lb.length > 1) {
+      const top = lb[0];
+      if (top.prev && top.prev !== 1 && top.rank === 1) return sayOnce(k, line("newLeader", { n: top.name }));
+      const c = lb.find(r => r.prev && r.prev - r.rank >= 2);
+      if (c) return sayOnce(k, line("climb", { n: c.name, m: c.prev - c.rank }));
+      if (lb[1] && top.score - lb[1].score < 300 && Math.random() < .6) return sayOnce(k, line("tight"));
+    }
+    return;
+  }
+  if (ph === "reveal" && !state.step && !state.winner) {
+    const r = state.reveal || {};
+    let txt;
+    if (isTurn()) txt = r.extra && gk() === "ljud" ? line("extra", { n: r.got || state.activeName }) : r.gotId ? line("okSome") : line("miss");
+    else txt = state.answered >= 2 && state.okCount === state.answered ? line("okAll") : state.okCount > 0 ? line("okSome") : line("miss");
+    const near = lb.find(p => p.score === (state.target || 0) - 1 && !oneLeftSaid.has(p.id || p.name));
+    if (near) { oneLeftSaid.add(near.id || near.name); txt += " " + line("oneLeft", { n: near.name }); }
+    sayOnce(k, txt);
+  }
 }
 const andList = a => a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " och " + a[a.length - 1];
 const orList = a => a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " eller " + a[a.length - 1];
@@ -156,9 +218,17 @@ function readQuestion() {
   if (spokenKey === k) return;
   spokenKey = k;
   const q = state.question;
-  if (isTL()) { if (!q.media && q.text) speak(q.text); return; }   // Händelser: läs händelsen, inte låtar/ljud
+  if (isTL()) {
+    const turn = isTurn() && state.activeName ? line("turn", { n: state.activeName }) + " " : "";
+    if (!q.media && q.text) speak(turn + (turn || Math.random() < .35 ? "" : line("lead") + " ") + q.text);   // Händelser: läs händelsen
+    else if (turn) speak(turn.trim());                                                                     // låtar/ljud: bara vems tur
+    return;
+  }
+  const i = state.qIndex ?? 0, n = state.total || 0;
+  const pre = i === n - 1 && n > 1 ? line("last") : state.blitz && i === n - 3 ? line("blitz")
+    : n >= 6 && i === Math.floor(n / 2) ? line("half") : i > 0 && Math.random() < .3 ? line("lead") : "";
   const t = String(q.text).trim();
-  speak(t + (q.options?.length ? (/[?.!]$/.test(t) ? " " : ". ") + orList(q.options) + "?" : ""));
+  speak((pre ? pre + " " : "") + t + (q.options?.length ? (/[?.!]$/.test(t) ? " " : ". ") + orList(q.options) + "?" : ""));
 }
 
 const main = $("#main");
@@ -447,7 +517,7 @@ function replayMedia() {
     const sameQ = prev && prev.qKey === state.qKey;
     if (sameQ && (state.replay || 0) > lastReplay) { lastReplay = state.replay; if (media.el) replayMedia(); }
     if (!sameQ) { lastReplay = state.replay || 0; media.replayAtQ = lastReplay; }
-    if (prev && prev.phase === state.phase && sameQ && state.phase !== "question") return;
+    if (prev && prev.phase === state.phase && sameQ && state.phase !== "question" && !!prev.intro === !!state.intro) return;
     render();
   });
 })().catch(e => { useQ(false); ov.innerHTML = `<div class="center"><div class="big">⚠️ Kunde inte ansluta</div><p class="muted">${esc(e.message)}</p></div>`; });
@@ -472,6 +542,13 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .ytslot { width: 100%; height: 100%; background: #000; }
 .ytbox:has(> .cover) > iframe { position: absolute !important; left: 0 !important; top: 0; width: 100% !important; height: 100% !important; opacity: .01; pointer-events: none; }
 .ytblocked { position: fixed; left: 50%; bottom: 4vh; transform: translateX(-50%); z-index: 50; padding: 2vh 4vh; border-radius: 2vh; background: rgba(127,29,29,.92); border: 2px solid #f87171; font-size: 3vh; font-weight: 800; text-align: center; line-height: 1.35; }
+.intro { max-width: 70vw; margin: 6vh auto 0; text-align: center; }
+.intro h1 { font-size: 9vh; margin: 1vh 0 2vh; }
+.intro .ihow { font-size: 3vh; color: var(--muted); text-transform: uppercase; letter-spacing: .3vh; margin-bottom: 2vh; }
+.intro ul { list-style: none; padding: 0; margin: 0 auto 4vh; display: grid; gap: 1.6vh; text-align: left; width: fit-content; }
+.intro li { font-size: 4vh; padding: 1.4vh 3vh; border-radius: 2vh; background: var(--panel2); }
+.intro li::before { content: "✓"; color: #4ade80; font-weight: 900; margin-right: 2vh; }
+.intro .muted { font-size: 2.6vh; }
 .ttsline { margin-top: 1.6vh; font-size: 2.6vh; color: var(--muted); display: flex; align-items: center; gap: 1.6vh; flex-wrap: wrap; }
 .ttsline button { font-size: 2.4vh; padding: .8vh 2vh; }
 .ytblocked small { font-size: 2.2vh; font-weight: 600; opacity: .85; }
@@ -594,13 +671,19 @@ function setMedia(m, show) {
   requestAnimationFrame(placeYt);
 }
 
+let lastPh = null;
 function render() {
+  _render();
+  const ph = state?.phase;
+  if (ph === "reveal" || ph === "leaderboard" || ph === "final") setTimeout(() => commentate(ph), 600);
+}
+function _render() {
   clearInterval(tick);
   if (ansUnsub) { ansUnsub(); ansUnsub = null; }
   const ph = state?.phase || "lobby";
   ms.classList.toggle("away", isTL());
   $("#hdrRight").textContent = state?.qKey && ph !== "lobby" && ph !== "final" ? `${isTL() ? "Kort" : "Fråga"} ${state.qIndex + 1} / ${state.total}` : `Kod ${code}`;
-  if (ph !== "question") hush();
+  if (ph !== lastPh) { hush(); lastPh = ph; }
   if (ph === "lobby") { destroyMedia(); return renderLobby(); }
   if (ph === "spin") { destroyMedia(); return renderSpin(); }
   if (ph === "question" && state.step === "cat") { destroyMedia(); return renderCatPick(); }
@@ -612,9 +695,21 @@ function render() {
 }
 
 const seenChip = new Set();   // bara nya spelare "poppar" in
+function renderIntro() {
+  const g = gk(), pts = introPoints(g, state);
+  const names = { quiz: "Frågesport", handelser: "Händelser", ljud: "Ljud", latar: "Låtar" };
+  ov.innerHTML = `<div class="intro">
+    ${state.night ? `<div class="nightchip">🌙 Spelkväll · runda ${state.night.idx + 1} av ${state.night.n}</div>` : ""}
+    <h1>${esc(state.game || names[g])}</h1>
+    <div class="ihow">Så här spelar ni</div>
+    <ul>${pts.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
+    <div class="muted">Spelledaren startar första frågan när alla är redo.</div></div>`;
+  sayOnce(`intro:${state.title}:${state.night?.idx ?? ""}`, introText(g, state));
+}
 function renderLobby() {
   useQ(false);
   spokenKey = null;
+  if (state?.intro) return renderIntro();
   ytPlayer();                                     // skapa YouTube-spelaren redan i lobbyn
   const url = joinUrl(code);
   const ents = Object.entries(players).filter(([, p]) => p && p.name);
