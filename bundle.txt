@@ -1,0 +1,196 @@
+=====BYT: js/host.js 4cbc0f2432b3=====
+@@@GAMMALT
+    tokens: !!quiz.tokens, extraTurn: !!quiz.extraTurn, winner: null, reveal: null, auto: false, tts: !!quiz.tts };
+@@@NYTT
+    tokens: !!quiz.tokens, extraTurn: !!quiz.extraTurn, winner: null, reveal: null, auto: false, tts: !!quiz.tts, game: gameName() };
+@@@SLUT
+@@@GAMMALT
+  const base = { qIndex: i, qKey: "q" + i, total: total(), question: publicQuestion(q), replay: 0, correct: null, counts: null, startAt: null, duration: blitz ? Math.max(8, Math.round(q.time * .6)) : q.time, auto: !!quiz.auto, blitz, tts: !!quiz.tts,
+@@@NYTT
+  const base = { qIndex: i, qKey: "q" + i, total: total(), question: publicQuestion(q), replay: 0, correct: null, counts: null, startAt: null, duration: blitz ? Math.max(8, Math.round(q.time * .6)) : q.time, auto: !!quiz.auto, blitz, tts: !!quiz.tts, game: gameName(),
+@@@SLUT
+@@@GAMMALT
+    c.append(btn("Starta spelet ▶", () => goQuestion(0)));
+@@@NYTT
+    if (!state.intro) c.append(btn("Starta spelet ▶", startGame));
+    else {
+      const n = document.createElement("p"); n.className = "muted"; n.textContent = "📺 TV:n visar hur spelet går till."; c.append(n);
+      c.append(btn("Första frågan ▶", () => goQuestion(0)), btn("Tillbaka till lobbyn", () => update(ref(db, `rooms/${code}/state`), { intro: null }), "ghost"));
+    }
+@@@SLUT
+@@@GAMMALT
+    if (state.phase === "lobby") await goQuestion(0);
+@@@NYTT
+    if (state.phase === "lobby") await startGame();
+@@@SLUT
+@@@GAMMALT
+      quiz.tts = $("#tts")?.value === "on";
+      await set(ref(db, `rooms/${code}/state`), lobbyState());
+@@@NYTT
+      quiz.tts = $("#tts")?.value === "on";
+      if (!nightMode) quiz.game = deckName;
+      await set(ref(db, `rooms/${code}/state`), lobbyState());
+@@@SLUT
+@@@GAMMALT
+  return st;
+}
+@@@NYTT
+  return st;
+}
+
+// Vilket spel som körs (styr TV:ns fraser och introduktion)
+function gameName() { return quiz?.night ? NIGHT[quiz.night.idx].name : (quiz?.game || (deckName && deckName !== "Spelkväll" ? deckName : null) || (isTL() ? "Händelser" : "Frågesport")); }
+// Starta: visa först introduktionen på TV:n, sedan första frågan
+async function startGame() {
+  if (state?.phase === "lobby" && !state.intro) return update(ref(db, `rooms/${code}/state`), { intro: true });
+  return goQuestion(0);
+}
+@@@SLUT
+@@@GAMMALT
+  st.tts = !!quiz.tts;
+  if (quiz.night) st.night = { idx: quiz.night.idx, n: NIGHT.length, name: NIGHT[quiz.night.idx].name, next: NIGHT[quiz.night.idx + 1]?.name || null };
+@@@NYTT
+  st.tts = !!quiz.tts;
+  st.game = gameName(); st.blitzOn = !!quiz.blitz;
+  if (isTL()) st.bonus = optMode() === "after" && quiz.cards.some(c => c.options);
+  if (quiz.night) st.night = { idx: quiz.night.idx, n: NIGHT.length, name: NIGHT[quiz.night.idx].name, next: NIGHT[quiz.night.idx + 1]?.name || null };
+@@@SLUT
+=====BYT: host.html 278ac4ff79bb=====
+@@@GAMMALT
+<script type="module" src="js/host.js?v=22"></script>
+@@@NYTT
+<script type="module" src="js/host.js?v=23"></script>
+@@@SLUT
+=====BYT: js/player.js 59d32572bae2=====
+@@@GAMMALT
+  if (ph === "lobby") { msg("🎉", `Välkommen ${me.name}!`, "Titta på TV:n. Spelet startar snart."); return extra(`<div class="bigav" style="--pc:${pcol(uid)}">${ini(me.name)}</div><div class="muted" style="font-size:14px">Så här syns du på TV:n</div>`); }
+@@@NYTT
+  if (ph === "lobby") { msg(state.intro ? "📺" : "🎉", state.intro ? "Snart börjar det!" : `Välkommen ${me.name}!`, state.intro ? "Titta på TV:n – där förklaras hur spelet går till." : "Titta på TV:n. Spelet startar snart."); return extra(`<div class="bigav" style="--pc:${pcol(uid)}">${ini(me.name)}</div><div class="muted" style="font-size:14px">Så här syns du på TV:n</div>`); }
+@@@SLUT
+@@@GAMMALT
+  const labels = { lobby: "▶ Starta spelet", media: "▶ Visa svarsalternativ", reveal: "▶ Nästa fråga", leaderboard: "▶ Nästa fråga" };
+@@@NYTT
+  const labels = { lobby: state?.intro ? "▶ Första frågan" : "▶ Starta spelet", media: "▶ Visa svarsalternativ", reveal: "▶ Nästa fråga", leaderboard: "▶ Nästa fråga" };
+@@@SLUT
+=====BYT: index.html d7b8c46bcc2b=====
+@@@GAMMALT
+<script type="module" src="js/player.js?v=13"></script>
+@@@NYTT
+<script type="module" src="js/player.js?v=14"></script>
+@@@SLUT
+=====FIL: js/fraser.js b294b2f638b1=====
+// Roliga fraser som TV:n läser upp (bara när Uppläsning är på).
+// 30 fraser per spel, uppdelade efter när de används. {n} = namn, {t} = tid, {m} = antal.
+// Nya fraser kan läggas till direkt i listorna – de slumpas och samma fras kommer inte två gånger i rad.
+
+export const GAME_KEY = { "Frågesport": "quiz", "Händelser": "handelser", "Ljud": "ljud", "Låtar": "latar" };
+
+export const FRASER = {
+  quiz: {
+    welcome: [
+      "Välkommen {n}! Nu blir det tuffare för alla andra.",
+      "{n} är här. Ryktet säger att du vet allt!",
+      "Där kom {n}! Hoppas du har pluggat.",
+      "Applåder för {n}, kvällens mörka häst kanske?",
+      "Hej {n}! Snabba fingrar vinner, kom ihåg det.",
+      "Välkommen {n}. Det är bara på skoj. Nästan."
+    ],
+    lead: [
+      "Nästa fråga!",
+      "Här kommer en klurig en.",
+      "Håll i er nu.",
+      "Den här borde alla kunna. Eller?"
+    ],
+    half: ["Halvvägs! Nu börjar det på riktigt.", "Halva frågorna avklarade. Det är långt kvar till mål!"],
+    blitz: ["Nu börjar blixtfinalen! Dubbla poäng och kortare tid.", "Blixtfinal! Nu kan allt hända."],
+    last: ["Sista frågan!", "Sista chansen, det här avgör!"],
+    allRight: ["Alla hade rätt, imponerande!", "Hundra procent rätt. Ni är ju geniala!", "Alla visste det. För lätt?"],
+    noneRight: ["Ingen visste det. Svår fråga!", "Noll rätt. Den får vi nog skylla på frågemakaren.", "Oj, ingen alls. Den var lurig!"],
+    fastest: ["Snabbast var {n}, bara {t} sekunder!", "{n} var snabbast av alla, {t} sekunder!", "Blixtsnabbt av {n}!"],
+    newLeader: ["Ny ledare: {n}!", "{n} tar över toppen!", "Vi har en ny etta, {n}!"],
+    climb: ["{n} klättrar {m} placeringar!", "Se upp, {n} kommer underifrån!"],
+    tight: ["Det är jämnt i toppen!", "Bara några poäng skiljer i toppen. Spännande!"],
+    winner: ["Grattis {n}, kvällens frågesportmästare!", "Och vinnaren är {n}! Stort grattis!"]
+  },
+  handelser: {
+    welcome: [
+      "Välkommen {n}, vår egen tidsresenär!",
+      "{n} har anslutit. Har du läst på historieboken?",
+      "Där kom {n}! Hoppas du har koll på årtalen.",
+      "Hej {n}! Nu reser vi i tiden.",
+      "Välkommen {n}. Tidsmaskinen är redo!",
+      "{n} är här. Historikern i sällskapet, kanske?"
+    ],
+    turn: ["Din tur, {n}!", "{n}, nu är det du!", "Över till {n}!", "{n}, var hamnar den här?"],
+    lead: ["Nästa händelse!", "Vilket år var det här, då?", "Den här är lite lurig.", "Tänk efter nu!"],
+    okAll: ["Alla placerade rätt. Ni är ju levande uppslagsverk!", "Fullträff för alla!"],
+    okSome: ["Snyggt placerat!", "Rätt i tidslinjen!", "Prick rätt!", "Historiskt korrekt!"],
+    miss: ["Aj, fel år!", "Nära, men inte riktigt.", "Den hamnade lite fel i tiden.", "Tidsmaskinen krånglade visst.", "Historien skrevs visst om där."],
+    oneLeft: ["{n} behöver bara ett kort till!", "Se upp, {n} är ett kort från vinst!", "Nu krävs det bara ett kort till för {n}!"],
+    winner: ["Grattis {n}, kvällens mästare i historia!", "{n} vinner! Tidslinjen är komplett."]
+  },
+  ljud: {
+    welcome: [
+      "Välkommen {n}! Spetsa öronen.",
+      "{n} är här. Hoppas hörseln är på topp!",
+      "Där kom {n}! Nu ska vi lyssna noga.",
+      "Hej {n}! Känner du igen ljudet av seger?",
+      "Välkommen {n}, kvällens ljudexpert!",
+      "{n} har anslutit. Öronen redo?"
+    ],
+    turn: ["Din tur, {n}! Lyssna noga.", "{n}, nu gäller det öronen!", "Över till {n}!", "{n}, vad hör du?"],
+    lead: ["Nästa ljud!", "Lyssna nu…", "Den här är lite knepig.", "Tyst i salongen!"],
+    okAll: ["Alla hade rätt. Vilka öron!", "Fullträff för alla!"],
+    okSome: ["Snyggt lyssnat!", "Rätt placerat!", "Bra öra!", "Prick rätt!"],
+    miss: ["Aj, fel år!", "Nära, men inte riktigt.", "Den lurade öronen.", "Lyssna igen nästa gång!"],
+    extra: ["Rätt ljud! {n} får ett kort till!", "Bra öra, {n}! Extra tur!"],
+    oneLeft: ["{n} behöver bara ett kort till!", "{n} är ett kort från vinst!"],
+    winner: ["Grattis {n}, kvällens ljudmästare!", "{n} vinner med öronen i topp!"]
+  },
+  latar: {
+    welcome: [
+      "Där kom {n}, hoppas du har övat i duschen!",
+      "Välkommen {n}! Musiken är redo.",
+      "{n} är här. Kvällens musiknörd?",
+      "Hej {n}! Dags att visa vad du kan om hitlåtar.",
+      "Välkommen {n}. Sjung gärna med, men tyst!",
+      "{n} har anslutit. Nu blir det musik!"
+    ],
+    turn: ["Din tur, {n}!", "{n}, vilket år kom låten?", "Över till {n}!", "{n}, lyssna och placera!"],
+    lead: ["Nästa låt!", "Känner ni igen den här?", "Lyssna noga nu.", "Den här kanske väcker minnen."],
+    okAll: ["Alla hade rätt. Ni är ju levande topplistor!", "Fullträff för alla!"],
+    okSome: ["Snyggt placerat!", "Rätt år!", "Musikkunskap på hög nivå!", "Prick rätt!"],
+    miss: ["Aj, fel år!", "Nära, men inte riktigt.", "Den låten lurade dig.", "Den kom faktiskt ett annat år.", "Fel decennium, men bra försök!"],
+    oneLeft: ["{n} behöver bara ett kort till!", "Se upp, {n} är ett kort från vinst!", "Ett kort kvar för {n}. Håll i er!"],
+    winner: ["Grattis {n}, kvällens musikmästare!", "{n} vinner! Ett ärevarv till tonerna av segern."]
+  }
+};
+
+// Introduktion när spelet startar: idé, antal och poäng
+export function introText(g, st) {
+  const n = st.total || 0, tgt = st.target, one = st.variant === "turn";
+  const how = one ? "Ni turas om, och den som har turen placerar kortet." : "Alla placerar samtidigt på sin mobil.";
+  if (st.night && st.night.idx === 0) {
+    return `Välkomna till spelkvällen! Ikväll blir det fyra rundor: Frågesport, Händelser, Ljud och Låtar. ` +
+      `Varje runda ger kvällspoäng: tio till vinnaren, åtta till tvåan och så vidare. Den som har flest kvällspoäng efter sista rundan vinner kvällen! Först ut: ` + introText(g, { ...st, night: null });
+  }
+  if (st.night) return `Runda ${st.night.idx + 1}: ${st.night.name}! ` + introText(g, { ...st, night: null });
+  if (g === "quiz") return `Dags för frågesport! ${n} frågor väntar. Svara rätt på mobilen, och ju snabbare du svarar, desto fler poäng. ` +
+    `Svarar du rätt flera gånger i rad blir det bonus.` + (st.blitzOn && n > 3 ? " De tre sista frågorna är blixtfinal med dubbla poäng, så ge inte upp!" : " Lycka till!");
+  if (g === "handelser") return `Nu ska vi resa i tiden! Varje kort är en händelse. Placera den på rätt plats i din tidslinje, före eller efter dina andra kort. ${how} Först till ${tgt} kort vinner!`;
+  if (g === "ljud") return `Spetsa öronen! Ni hör ett ljud. Placera det på rätt år i din tidslinje. ${how}` +
+    (st.extraTurn ? " Känner du igen ljudet får du ett kort till." : "") + ` Först till ${tgt} kort vinner!`;
+  if (g === "latar") return `Nu blir det musik! Ni hör en låt. Placera den på rätt år i din tidslinje. ${how}` +
+    (st.bonus ? " Placerar du rätt får du gissa låten för en bonus." : "") + ` Först till ${tgt} kort vinner!`;
+  return `Välkomna! ${n} frågor väntar. Lycka till!`;
+}
+
+// Kort version för TV-bilden (punkter)
+export function introPoints(g, st) {
+  const n = st.total || 0, tgt = st.target;
+  if (g === "quiz") return ["Svara på mobilen", `${n} frågor`, "Snabbare svar = fler poäng", "Rätt flera gånger i rad = bonus"].concat(st.blitzOn && n > 3 ? ["⚡ De tre sista: dubbla poäng"] : []);
+  const base = [st.variant === "turn" ? "Ni turas om" : "Alla spelar samtidigt", "Placera kortet rätt i din tidslinje", `Först till ${tgt} kort vinner`];
+  if (g === "ljud" && st.extraTurn) base.push("Rätt ljud = ett kort till");
+  if (g === "latar" && st.bonus) base.push("Rätt placerat = gissa låten för bonus");
+  return base;
+}
