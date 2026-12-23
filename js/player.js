@@ -73,7 +73,7 @@ async function checkRoom(c) {
   const p = await get(ref(db, `rooms/${c}/players/${uid}/name`));
   if (p.exists()) return enter();
   $("#roomLbl").textContent = c;
-  $("#nameInput").value = localStorage.getItem("quiz.name") || "";
+  $("#nameInput").value = (localStorage.getItem("quiz.name") || "").replace(/\d/g, "").trim();
   show("vName");
 }
 
@@ -88,6 +88,7 @@ $("#codeInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#co
 $("#nameBtn").onclick = async () => {
   const name = $("#nameInput").value.trim().replace(/\s+/g, " ").slice(0, 20);
   if (!name) { $("#nameErr").textContent = "Skriv ett namn."; return; }
+  if (/\d/.test(name)) { $("#nameErr").textContent = "Namnet får inte innehålla siffror."; return; }
   try {
     await set(ref(db, `rooms/${code}/players/${uid}/name`), name);
     localStorage.setItem("quiz.name", name);
@@ -95,6 +96,7 @@ $("#nameBtn").onclick = async () => {
   } catch (e) { $("#nameErr").textContent = "Kunde inte gå med: " + e.message; }
 };
 $("#nameInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#nameBtn").click(); });
+$("#nameInput").addEventListener("input", e => { const v = e.target.value.replace(/\d/g, ""); if (v !== e.target.value) { e.target.value = v; $("#nameErr").textContent = "Siffror går inte att använda i namnet."; } });
 
 function enter() {
   localStorage.setItem("quiz.room", code);
