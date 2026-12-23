@@ -1,0 +1,75 @@
+=====FIL: ytkoll.html f485470a9b64=====
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Klippkoll – Frågesport</title>
+<style>
+  body { margin: 0; background: #0b0f1a; color: #eef2ff; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 20px 14px 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; } .muted { color: #8b95b0; }
+  button { background: #7c5cff; color: #fff; border: 0; border-radius: 12px; padding: 12px 18px; font-size: 16px; font-weight: 700; cursor: pointer; margin: 12px 8px 12px 0; }
+  #bar { height: 10px; background: #1c2438; border-radius: 6px; overflow: hidden; } #bar i { display: block; height: 100%; width: 0; background: #4ade80; }
+  #players { display: flex; gap: 6px; margin: 12px 0; } #players > div { width: 160px; height: 90px; }
+  pre { background: #141a2a; border-radius: 12px; padding: 12px; white-space: pre-wrap; word-break: break-word; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎬 Klippkoll</h1>
+  <p class="muted">Provar alla YouTube-klipp i Låtar och Ljud. Visar vilka som inte går att spela här och om ett reservklipp fungerar. Ljudet är avstängt under provet.</p>
+  <button id="go">Starta kollen</button>
+  <div id="bar"><i></i></div>
+  <p id="status" class="muted"></p>
+  <div id="players"><div id="p0"></div><div id="p1"></div><div id="p2"></div></div>
+  <pre id="out"></pre>
+</main>
+<script>
+const FILES = ["spel/tidslinje-musik.json", "spel/tidslinje-ljud.json"];
+const $ = s => document.querySelector(s);
+let players = [], jobs = [], done = 0, total = 0;
+const res = [];   // { f, i, title, ids, good, errs }
+window.onYouTubeIframeAPIReady = () => {
+  players = [0, 1, 2].map(n => new Promise(ok => {
+    const p = new YT.Player("p" + n, { width: 160, height: 90, playerVars: { autoplay: 1, mute: 1, playsinline: 1, controls: 0 },
+      events: { onReady: () => ok(p), onError: e => p._cb && p._cb("fel " + e.data), onStateChange: e => { if (e.data === 1) p._cb && p._cb("ok"); } } });
+  }));
+  $("#status").textContent = "Redo.";
+};
+const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.append(s);
+
+function test(p, id, start) {
+  return new Promise(ok => {
+    const t = setTimeout(() => fin("ingen start"), 12000);
+    function fin(r) { clearTimeout(t); p._cb = null; try { p.stopVideo(); } catch {} ok(r); }
+    p._cb = fin;
+    p.mute(); p.loadVideoById({ videoId: id, startSeconds: start || 0 });
+  });
+}
+async function worker(pp) {
+  const p = await pp;
+  while (jobs.length) {
+    const j = jobs.shift(), errs = {};
+    let good = null;
+    for (const id of j.ids) { const r = await test(p, id, j.start); if (r === "ok") { good = id; break; } errs[id] = r; }
+    res.push({ ...j, good, errs });
+    done++; $("#bar i").style.width = (100 * done / total) + "%";
+    $("#status").textContent = `${done} av ${total} kort provade · ${res.filter(r => !r.good).length} utan fungerande klipp · ${res.filter(r => r.good && r.good !== r.ids[0]).length} där reservklippet behövs`;
+  }
+}
+$("#go").onclick = async () => {
+  $("#go").disabled = true;
+  for (const f of FILES) {
+    const d = await (await fetch(f + "?t=" + Date.now())).json();
+    d.cards.forEach((c, i) => { const m = c.media; if (m?.type === "youtube") jobs.push({ f, i, title: c.title, start: m.start, ids: [].concat(m.id || [], m.alt || []) }); });
+  }
+  total = jobs.length;
+  await Promise.all(players.map(worker));
+  const bad = res.filter(r => r.good !== r.ids[0]).sort((a, b) => a.f.localeCompare(b.f) || a.i - b.i);
+  $("#out").textContent = `KLART ${total} kort, ${bad.length} med problem\n` + JSON.stringify(bad.map(r => ({ f: r.f, i: r.i, t: r.title, good: r.good, errs: r.errs })));
+  $("#status").textContent = "Klart.";
+};
+</script>
+</body>
+</html>
