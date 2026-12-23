@@ -47,6 +47,7 @@ const NIGHT_PTS = [10, 8, 6, 5, 4, 3, 2, 1];   // kvällspoäng efter placering 
 let nightMode = false;
 async function loadRound(idx, len) {
   const r = NIGHT[idx], long = len === "long";
+  await ytKoll;
   const q = normalize(await (await fetch(r.deck + "?t=" + Date.now())).json());
   if (q.mode === "timeline") {
     q.order = shuffle(q.cards.map((_, k) => k)); q.variant = "all";
@@ -79,11 +80,19 @@ async function goRound(idx, newNight = false) {
 }
 
 // ---------- Frågor ----------
+// Klipp som provats med ytkoll.html och inte gick att spela: läggs sist, och kort utan fungerande klipp hoppas över
+let ytBad = new Set();
+const ytKoll = fetch("spel/yt-koll.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(d => { if (Array.isArray(d?.bad)) ytBad = new Set(d.bad); }).catch(() => {});
 function normMedia(m, label, defWhen) {
   if (!m) return null;
   const media = { ...m };
   if (!["youtube", "audio", "video", "image"].includes(media.type)) throw new Error(`${label}: okänd mediatyp "${media.type}".`);
   if (media.type === "youtube" && media.id) media.id = ytId(media.id);
+  if (media.type === "youtube" && media.id && ytBad.size) {
+    const all = [media.id, ...(Array.isArray(media.alt) ? media.alt : [])], ok = all.filter(i => !ytBad.has(i));
+    if (!ok.length) media.dead = true;
+    else { const o = [...ok, ...all.filter(i => ytBad.has(i))]; media.id = o[0]; media.alt = o.slice(1); }
+  }
   if (media.type === "image") media.when = "during";
   media.when = media.when === "during" || media.when === "before" ? media.when : defWhen;
   return media;
@@ -110,7 +119,7 @@ function normalizeTimeline(data) {
     const clue = c.clue || (media ? (kind === "song" ? "🎵 Lyssna – när kom låten?" : "🔊 Lyssna – när hörde vi det här?") : String(c.title));
     return { year, title: String(c.title), sub: c.sub ? String(c.sub) : "", clue, kind, media, image: c.image || null, options, correct,
       cat: c.cat ? String(c.cat) : null, approx: !!c.approx };
-  });
+  }).filter(c => !c.media?.dead);
   // Kategorier: bara om kortleken har dem och korten är märkta
   let categories = null;
   if (data.categories && typeof data.categories === "object") {
@@ -199,7 +208,7 @@ document.querySelectorAll(".gcard").forEach(b => b.onclick = async () => {
     return $("#setBox").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
   }
   $("#nightRow").classList.add("hidden");
-  try { setQuiz(await (await fetch(b.dataset.deck + "?t=" + Date.now())).json(), b.dataset.name); }
+  try { await ytKoll; setQuiz(await (await fetch(b.dataset.deck + "?t=" + Date.now())).json(), b.dataset.name); }
   catch (err) { $("#setBox").classList.remove("hidden"); $("#loadInfo").innerHTML = `<span class="result-bad">⚠️ Kunde inte hämta spelet: ${esc(err.message)}</span>`; }
   $("#setBox").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
 });

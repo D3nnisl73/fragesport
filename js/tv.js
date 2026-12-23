@@ -357,6 +357,15 @@ function loadYT() {
 // så att webbläsaren inte stänger av ljudet för varje ny fråga (nya spelare startar ofta tysta).
 // Spelaren ligger i en egen ruta över sidan: nästan osynlig i ett hörn, eller över mediarutan när videon ska synas.
 const yt = { p: null, ready: null, key: null, m: null, ids: [], idx: 0 };
+// Klipp som inte gått att spela på den här TV:n sparas, så att reservklippet provas direkt nästa gång
+const badYt = (() => { try { return new Set(JSON.parse(localStorage.getItem("quiz.badyt") || "[]")); } catch { return new Set(); } })();
+function markBad(id) { if (!id || badYt.has(id)) return; badYt.add(id); try { localStorage.setItem("quiz.badyt", JSON.stringify([...badYt].slice(-300))); } catch { /* ignorera */ } }
+function nextAlt(key) {   // byt till nästa klipp; false om inga finns kvar
+  if (!yt.key || yt.key !== key || yt.idx >= yt.ids.length - 1) return false;
+  markBad(yt.ids[yt.idx]); yt.idx++; ytLoad();
+  setTimeout(() => checkYtPlaying(key), 1500);
+  return true;
+}
 // Ljudstart i lobbyn: en testfilm (Big Buck Bunny) som man trycker igång en gång. Efter det får
 // samma YouTube-spelare spela alla låtar med ljud, även på iPad.
 const TESTCLIP = "aqz-KE-bpKQ";
@@ -401,7 +410,7 @@ function ytLoad() {
 function ytError(e) {
   if (!yt.key || media.key !== yt.key) return;
   // alt = reservklipp: spärrar YouTube inbäddning (fel 101/150) eller saknas klippet provas nästa
-  if ([2, 5, 100, 101, 150].includes(e.data) && yt.idx < yt.ids.length - 1) { yt.idx++; ytLoad(); return; }
+  if ([2, 5, 100, 101, 150].includes(e.data)) { markBad(yt.ids[yt.idx]); if (yt.idx < yt.ids.length - 1) { yt.idx++; ytLoad(); setTimeout(() => checkYtPlaying(yt.key), 1500); return; } }
   const note = document.createElement("div");
   note.className = "ytblocked";
   note.innerHTML = `🚫 YouTube låter inte låten spelas här<br><small>Tryck "Hoppa över låten ⏭" på värdsidan</small>`;
@@ -464,7 +473,8 @@ function ensureMedia(m, key) {
     media.ytShow = !m.hide;
     ytPlayer().then(p => {
       if (media.key !== key) return;
-      yt.key = key; yt.m = m; yt.ids = [].concat(m.id || [], m.alt || []); yt.idx = 0;
+      const all = [].concat(m.id || [], m.alt || []);
+      yt.key = key; yt.m = m; yt.ids = [...all.filter(i => !badYt.has(i)), ...all.filter(i => badYt.has(i))]; yt.idx = 0;
       media.yt = p;
       ytLoad(); placeYt();
       setTimeout(() => checkYtPlaying(key), 1500);
@@ -480,18 +490,26 @@ function ensureMedia(m, key) {
 }
 // Kontrollerar att låten verkligen hörs. Klippet får några sekunder på sig att buffra, och spelaren
 // försöker själv slå på ljudet och starta om. Först om inget av det hjälper visas "Klicka för att aktivera ljud".
-function checkYtPlaying(key, n = 0) {
+function checkYtPlaying(key, n = 0, lastT = -1, still = 0) {
   if (media.key !== key || !media.yt?.getPlayerState) return;
   const p = media.yt;
-  let st = -1, muted = false;
-  try { st = p.getPlayerState(); muted = p.isMuted(); } catch { /* ignorera */ }
+  let st = -1, muted = false, t = 0;
+  try { st = p.getPlayerState(); muted = p.isMuted(); t = p.getCurrentTime() || 0; } catch { /* ignorera */ }
   if (st === 0 || document.querySelector(".ytblocked")) return;      // slut eller spärrat klipp
-  if (st === 1 && !muted) return;                                     // spelar med ljud
+  if (st === 1 && !muted) {                                           // spelar med ljud: kolla att tiden går framåt
+    still = Math.abs(t - lastT) < 0.05 ? still + 1 : 0;
+    if (still >= 4 && nextAlt(key)) return;                           // står still i 4 s: prova reservklippet
+    if (n < 12) setTimeout(() => checkYtPlaying(key, n + 1, t, still), 1000);
+    return;
+  }
+  // Ljudet är redan upplåst i kvällens spel men klippet kommer inte igång: troligen ett trasigt klipp, byt direkt
+  if (ytOk && !muted && n >= 6 && st !== 3 && nextAlt(key)) return;
+  if (ytOk && !muted && n >= 10 && nextAlt(key)) return;
   try {
     if (muted) { p.unMute(); p.setVolume(100); }
     if (st !== 1 && st !== 3 && n % 2 === 1) p.playVideo();           // varken spelar eller buffrar
   } catch { /* ignorera */ }
-  if (n < 10) return setTimeout(() => checkYtPlaying(key, n + 1), 800);
+  if (n < 10) return setTimeout(() => checkYtPlaying(key, n + 1, t, 0), 800);
   needSound(() => { try { p.unMute(); p.setVolume(100); p.playVideo(); } catch { /* ignorera */ } }, true);
 }
 function playAv() {
