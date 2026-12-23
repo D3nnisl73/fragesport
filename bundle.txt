@@ -1,0 +1,23 @@
+=====BYT: js/config.js 5ae9bf850900=====
+@@@GAMMALT
+export const TTS_URL = "";
+@@@NYTT
+export const TTS_URL = "https://fragesport-rost.dennis-lodh.workers.dev";
+@@@SLUT
+@@@GAMMALT
+// Molnrösten (OpenAI) går via en egen Cloudflare Worker, se tts-worker/README.md.
+@@@NYTT
+// Molnrösten (Microsoft Azure) går via en egen Cloudflare Worker, se tts-worker/README.md.
+@@@SLUT
+=====BYT: js/tv.js 680211e9193d=====
+@@@GAMMALT
+import { TTS_URL } from "./config.js";
+@@@NYTT
+import { TTS_URL } from "./config.js?v=2";
+@@@SLUT
+=====BYT: tv.html 579b6597b92b=====
+@@@GAMMALT
+<script type="module" src="js/tv.js?v=25"></script>
+@@@NYTT
+<script type="module" src="js/tv.js?v=26"></script>
+@@@SLUT
